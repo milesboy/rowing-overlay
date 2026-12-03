@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07090d">
+  <meta name="color-scheme" content="dark">
+  <title>Rowing Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=DM+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <style>
+
+:root {
+  --bg: #07090d;
+  --bg-2: #10151d;
+  --panel: rgba(8, 12, 18, 0.82);
+  --panel-solid: #121821;
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #f4f6f8;
+  --muted: #9aa3b2;
+  --gold: #f4c14a;
+  --mint: #7ee0b1;
+  --cyan: #6ed4f7;
+  --rose: #ff6b7a;
+  --danger: #ff8a7a;
+  --ok: #7ee0b1;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --stat-scale: 1;
+  --radius: 16px;
+  --font-ui: "DM Sans", system-ui, sans-serif;
+  --font-stat: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  letter-spacing: 0.01em;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  min-height: 100dvh;
+}
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+#controls {
+  flex: 0 0 auto;
+  padding: 12px 16px 10px;
+  background: linear-gradient(180deg, #0c1118 0%, #0a0e14 100%);
+  border-bottom: 1px solid var(--line);
+  z-index: 20;
+}
+body.controls-hidden #controls { display: none; }
+.controls-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.brand span {
+  margin-left: 8px;
+  font-weight: 500;
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#yt-form {
+  display: flex;
+  flex: 1 1 280px;
+  gap: 8px;
+  min-width: min(100%, 280px);
+}
+#yt-url {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  outline: none;
+}
+#yt-url:focus { border-color: #3d6ea8; }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+button {
+  background: #1c2533;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+button:hover { background: #243044; }
+button.primary {
+  background: var(--gold);
+  color: #1a1406;
+  border-color: transparent;
+  font-weight: 700;
+}
+button.primary:hover { filter: brightness(1.05); }
+button.on {
+  background: rgba(126, 224, 177, 0.16);
+  border-color: rgba(126, 224, 177, 0.45);
+  color: var(--ok);
+}
+button.danger-ish:hover { border-color: var(--danger); }
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.seg button {
+  border: 0;
+  border-radius: 0;
+  background: #151b24;
+  padding: 8px 10px;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] {
+  background: #2a3a52;
+  color: #fff;
+}
+.size-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.size-wrap input { width: 110px; accent-color: var(--gold); }
+#status, #error, .hint {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+}
+#status { color: var(--muted); }
+#status strong { color: var(--ok); font-weight: 600; }
+#error {
+  color: var(--danger);
+  background: rgba(255, 107, 122, 0.08);
+  border: 1px solid rgba(255, 107, 122, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+#error[hidden], .hint[hidden] { display: none; }
+.hint { color: var(--muted); max-width: 1100px; }
+#btn-show {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 30;
+  display: none;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+}
+body.controls-hidden #btn-show { display: inline-block; }
+
+#stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  background: #000;
+}
+#video-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+#yt-player, #yt-player iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+#placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(80, 140, 180, 0.22), transparent 55%),
+    radial-gradient(ellipse at 70% 90%, rgba(20, 60, 90, 0.45), transparent 50%),
+    linear-gradient(180deg, #0b1520 0%, #071018 50%, #0a1822 100%);
+  color: #d7e4ef;
+}
+body.has-video #placeholder { display: none; }
+#placeholder h1 {
+  font-family: var(--font-stat);
+  font-weight: 600;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  margin: 0 0 8px;
+  letter-spacing: 0.02em;
+}
+#placeholder p { margin: 0; color: #b7c4d0; max-width: 32rem; line-height: 1.5; }
+
+#stats {
+  z-index: 5;
+  pointer-events: none;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.stat .value {
+  font-family: var(--font-stat);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+}
+.stat .label {
+  margin-top: 0.15em;
+  font-size: calc(0.7rem * var(--stat-scale) + 0.15rem);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 600;
+}
+.stat.pace .value { color: var(--gold); }
+.stat.spm .value { color: var(--mint); }
+.stat.watts .value { color: var(--cyan); }
+.stat.hr .value { color: var(--rose); }
+.stat .sub {
+  font-size: calc(0.65rem * var(--stat-scale) + 0.1rem);
+  color: rgba(255, 255, 255, 0.55);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* Bottom overlay bar */
+#stage[data-layout="bottom"] #stats {
+  position: absolute;
+  left: 1.5%;
+  right: 1.5%;
+  bottom: 2.4%;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  gap: 1.2vw;
+  padding: 1.1rem 1.4rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+#stage[data-layout="bottom"] .stat .value {
+  font-size: calc(3.4rem * var(--stat-scale));
+}
+#stage[data-layout="bottom"] .stat.pace .value {
+  font-size: calc(4.3rem * var(--stat-scale));
+}
+
+/* Corner overlay */
+#stage[data-layout="corner"] #stats {
+  position: absolute;
+  right: 1.6%;
+  bottom: 3%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+  width: min(32vw, 420px);
+  padding: 1rem 1.15rem 0.95rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+#stage[data-layout="corner"] .stat {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.7rem;
+  width: 100%;
+}
+#stage[data-layout="corner"] .stat .value {
+  font-size: calc(2.6rem * var(--stat-scale));
+  order: 2;
+}
+#stage[data-layout="corner"] .stat.pace .value {
+  font-size: calc(3.5rem * var(--stat-scale));
+}
+#stage[data-layout="corner"] .stat .label {
+  order: 1;
+  margin: 0;
+  letter-spacing: 0.08em;
+}
+#stage[data-layout="corner"] .stat .sub { display: none; }
+
+/* Side by side */
+#stage[data-layout="split"] {
+  flex-direction: row;
+}
+#stage[data-layout="split"] #stats {
+  position: relative;
+  width: min(34vw, 460px);
+  flex: 0 0 min(34vw, 460px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.4rem;
+  padding: 2rem 1.6rem;
+  background: #0b1016;
+  border-left: 1px solid var(--line);
+  box-shadow: none;
+}
+#stage[data-layout="split"] .stat {
+  align-items: flex-start;
+}
+#stage[data-layout="split"] .stat .value {
+  font-size: calc(4.2rem * var(--stat-scale));
+}
+#stage[data-layout="split"] .stat.pace .value {
+  font-size: calc(5.4rem * var(--stat-scale));
+}
+#stage[data-layout="split"] .stat .label {
+  font-size: calc(0.85rem * var(--stat-scale) + 0.15rem);
+}
+
+@media (max-width: 800px) {
+  #stage[data-layout="split"] {
+    flex-direction: column;
+  }
+  #stage[data-layout="split"] #stats {
+    width: 100%;
+    flex: 0 0 auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    gap: 0.6rem 1rem;
+    padding: 0.8rem;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  #stage[data-layout="split"] .stat { align-items: center; }
+  #stage[data-layout="split"] .stat .value,
+  #stage[data-layout="bottom"] .stat .value {
+    font-size: calc(1.8rem * var(--stat-scale));
+  }
+  #stage[data-layout="split"] .stat.pace .value,
+  #stage[data-layout="bottom"] .stat.pace .value {
+    font-size: calc(2.2rem * var(--stat-scale));
+  }
+  #stage[data-layout="corner"] #stats { width: min(58vw, 320px); }
+}
+@media (max-height: 500px) {
+  #stage[data-layout="bottom"] .stat .value { font-size: calc(2.2rem * var(--stat-scale)); }
+  #stage[data-layout="bottom"] .stat.pace .value { font-size: calc(2.7rem * var(--stat-scale)); }
+  #stage[data-layout="bottom"] #stats { padding: 0.55rem 1rem; }
+}
+
+  </style>
+</head>
+<body>
+  <header id="controls">
+    <div class="controls-top">
+      <div class="brand">Rowing Overlay <span>first version · untested on Q1S</span></div>
+      <form id="yt-form" action="#">
+        <input id="yt-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube or playlist link" aria-label="YouTube link">
+        <button class="primary" type="submit">Load video</button>
+      </form>
+    </div>
+    <div class="actions">
+      <button type="button" id="btn-rower" class="primary">Connect rower</button>
+      <button type="button" id="btn-rower-all">Show all devices</button>
+      <button type="button" id="btn-hr">Connect heart rate</button>
+      <button type="button" id="btn-demo">Demo mode</button>
+      <div class="seg" role="group" aria-label="Layout">
+        <button type="button" data-layout="bottom" aria-pressed="true">Overlay bar</button>
+        <button type="button" data-layout="corner" aria-pressed="false">Corner</button>
+        <button type="button" data-layout="split" aria-pressed="false">Side by side</button>
+      </div>
+      <label class="size-wrap">Text size
+        <input id="font-size" type="range" min="70" max="170" value="100" step="5">
+      </label>
+      <button type="button" id="btn-fs">Fullscreen</button>
+      <button type="button" id="btn-hide">Hide controls</button>
+    </div>
+    <p id="status">Starting…</p>
+    <p id="error" hidden></p>
+    <p id="hint" class="hint">Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts.</p>
+  </header>
+  <button type="button" id="btn-show">Show controls</button>
+  <main id="stage" data-layout="bottom">
+    <div id="video-wrap">
+      <div id="yt-player"></div>
+      <div id="placeholder">
+        <h1>Watch a video with your numbers on screen</h1>
+        <p>Paste a YouTube link above, then connect the rower — or turn on Demo mode to preview the overlay. Mirror this page to your TV with Smart View when you are ready.</p>
+      </div>
+    </div>
+    <aside id="stats" aria-live="polite">
+      <div class="stat pace">
+        <div class="value" id="v-pace">–:––</div>
+        <div class="label">/500m</div>
+      </div>
+      <div class="stat spm">
+        <div class="value" id="v-spm">––</div>
+        <div class="label">SPM</div>
+      </div>
+      <div class="stat watts">
+        <div class="value" id="v-watts">––</div>
+        <div class="label">Watts</div>
+      </div>
+      <div class="stat distance">
+        <div class="value" id="v-distance">–––</div>
+        <div class="label">Distance</div>
+      </div>
+      <div class="stat time">
+        <div class="value" id="v-time">–:––</div>
+        <div class="label">Time</div>
+      </div>
+      <div class="stat cal">
+        <div class="value" id="v-cal">––</div>
+        <div class="label">kcal</div>
+      </div>
+      <div class="stat hr">
+        <div class="value" id="v-hr">––</div>
+        <div class="label">BPM</div>
+        <div class="sub" id="hr-source">not connected</div>
+      </div>
+    </aside>
+  </main>
+  <script id="ftms-parser">
+/**
+ * Bluetooth FTMS Rower Data (0x2AD1) and Heart Rate Measurement (0x2A37) parsers.
+ * Field layout follows the Bluetooth SIG GATT Specification Supplement
+ * (org.bluetooth.characteristic.rower_data), including stroke-rate resolution of 0.5 spm.
+ *
+ * Resistance Level: current GSS defines uint8. Some older FTMS 1.0 implementations
+ * used sint16. The parser prefers uint8, but uses sint16 when the remaining
+ * payload length only fits the older width.
+ *
+ * UInt16 sentinel 0xFFFF (and pace of 0) is treated as "not available".
+ *
+ * This file is the source of truth for tests. The same code is inlined in index.html
+ * inside <script id="ftms-parser">. Keep the two copies in sync.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  root.FTMS = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const FLAG = {
+    MORE_DATA: 1 << 0,
+    AVG_STROKE_RATE: 1 << 1,
+    TOTAL_DISTANCE: 1 << 2,
+    INST_PACE: 1 << 3,
+    AVG_PACE: 1 << 4,
+    INST_POWER: 1 << 5,
+    AVG_POWER: 1 << 6,
+    RESISTANCE: 1 << 7,
+    ENERGY: 1 << 8,
+    HEART_RATE: 1 << 9,
+    MET: 1 << 10,
+    ELAPSED: 1 << 11,
+    REMAINING: 1 << 12,
+  };
+
+  function toDataView(bytes) {
+    if (bytes instanceof DataView) return bytes;
+    if (bytes instanceof ArrayBuffer) return new DataView(bytes);
+    if (ArrayBuffer.isView(bytes)) {
+      return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    }
+    return new DataView(Uint8Array.from(bytes).buffer);
+  }
+
+  function u16OrNull(value) {
+    return value === 0xffff ? null : value;
+  }
+
+  function sizeAfterResistance(flags) {
+    let n = 0;
+    if (flags & FLAG.ENERGY) n += 5;
+    if (flags & FLAG.HEART_RATE) n += 1;
+    if (flags & FLAG.MET) n += 1;
+    if (flags & FLAG.ELAPSED) n += 2;
+    if (flags & FLAG.REMAINING) n += 2;
+    return n;
+  }
+
+  function parseRowerData(bytes) {
+    const dv = toDataView(bytes);
+    const out = {};
+    if (dv.byteLength < 2) {
+      out.error = "Rower data packet is too short.";
+      return out;
+    }
+
+    const flags = dv.getUint16(0, true);
+    out.flags = flags;
+    let o = 2;
+
+    const need = (n) => o + n <= dv.byteLength;
+
+    // Bit 0 (More Data) is inverted: fields are present when the bit is 0.
+    if ((flags & FLAG.MORE_DATA) === 0) {
+      if (!need(3)) {
+        out.error = "Truncated stroke rate / stroke count fields.";
+        return out;
+      }
+      out.strokeRate = dv.getUint8(o) / 2;
+      o += 1;
+      out.strokeCount = dv.getUint16(o, true);
+      o += 2;
+    }
+
+    if (flags & FLAG.AVG_STROKE_RATE) {
+      if (!need(1)) {
+        out.error = "Truncated average stroke rate.";
+        return out;
+      }
+      out.averageStrokeRate = dv.getUint8(o) / 2;
+      o += 1;
+    }
+
+    if (flags & FLAG.TOTAL_DISTANCE) {
+      if (!need(3)) {
+        out.error = "Truncated total distance.";
+        return out;
+      }
+      out.totalDistance =
+        dv.getUint8(o) | (dv.getUint8(o + 1) << 8) | (dv.getUint8(o + 2) << 16);
+      o += 3;
+    }
+
+    if (flags & FLAG.INST_PACE) {
+      if (!need(2)) {
+        out.error = "Truncated instantaneous pace.";
+        return out;
+      }
+      const pace = dv.getUint16(o, true);
+      o += 2;
+      out.instantaneousPace = pace === 0 || pace === 0xffff ? null : pace;
+    }
+
+    if (flags & FLAG.AVG_PACE) {
+      if (!need(2)) {
+        out.error = "Truncated average pace.";
+        return out;
+      }
+      const pace = dv.getUint16(o, true);
+      o += 2;
+      out.averagePace = pace === 0 || pace === 0xffff ? null : pace;
+    }
+
+    if (flags & FLAG.INST_POWER) {
+      if (!need(2)) {
+        out.error = "Truncated instantaneous power.";
+        return out;
+      }
+      const watts = dv.getInt16(o, true);
+      o += 2;
+      out.instantaneousPower = watts === 0x7fff ? null : watts;
+    }
+
+    if (flags & FLAG.AVG_POWER) {
+      if (!need(2)) {
+        out.error = "Truncated average power.";
+        return out;
+      }
+      const watts = dv.getInt16(o, true);
+      o += 2;
+      out.averagePower = watts === 0x7fff ? null : watts;
+    }
+
+    if (flags & FLAG.RESISTANCE) {
+      const after = sizeAfterResistance(flags);
+      const remaining = dv.byteLength - o;
+      const width = remaining === after + 2 ? 2 : 1;
+      if (!need(width)) {
+        out.error = "Truncated resistance level.";
+        return out;
+      }
+      out.resistanceLevel =
+        width === 2 ? dv.getInt16(o, true) : dv.getUint8(o);
+      out.resistanceWidth = width;
+      o += width;
+    }
+
+    if (flags & FLAG.ENERGY) {
+      if (!need(5)) {
+        out.error = "Truncated expended energy fields.";
+        return out;
+      }
+      const total = dv.getUint16(o, true);
+      const perHour = dv.getUint16(o + 2, true);
+      const perMinute = dv.getUint8(o + 4);
+      o += 5;
+      out.totalEnergy = u16OrNull(total);
+      out.energyPerHour = u16OrNull(perHour);
+      out.energyPerMinute = perMinute === 0xff ? null : perMinute;
+    }
+
+    if (flags & FLAG.HEART_RATE) {
+      if (!need(1)) {
+        out.error = "Truncated heart rate.";
+        return out;
+      }
+      out.heartRate = dv.getUint8(o);
+      o += 1;
+    }
+
+    if (flags & FLAG.MET) {
+      if (!need(1)) {
+        out.error = "Truncated metabolic equivalent.";
+        return out;
+      }
+      out.metabolicEquivalent = dv.getUint8(o) / 10;
+      o += 1;
+    }
+
+    if (flags & FLAG.ELAPSED) {
+      if (!need(2)) {
+        out.error = "Truncated elapsed time.";
+        return out;
+      }
+      out.elapsedTime = u16OrNull(dv.getUint16(o, true));
+      o += 2;
+    }
+
+    if (flags & FLAG.REMAINING) {
+      if (!need(2)) {
+        out.error = "Truncated remaining time.";
+        return out;
+      }
+      out.remainingTime = u16OrNull(dv.getUint16(o, true));
+      o += 2;
+    }
+
+    return out;
+  }
+
+  function parseHeartRate(bytes) {
+    const dv = toDataView(bytes);
+    if (dv.byteLength < 2) {
+      return { error: "Heart rate packet is too short." };
+    }
+    const flags = dv.getUint8(0);
+    const wide = (flags & 0x01) !== 0;
+    if (wide && dv.byteLength < 3) {
+      return { flags, error: "Truncated 16-bit heart rate." };
+    }
+    const bpm = wide ? dv.getUint16(1, true) : dv.getUint8(1);
+    const contactSupported = (flags & 0x06) !== 0;
+    const contactDetected = (flags & 0x06) === 0x06;
+    return { flags, bpm, contactSupported, contactDetected };
+  }
+
+  function mergeRowerData(previous, next) {
+    const merged = Object.assign({}, previous || {});
+    if (!next) return merged;
+    for (const key of Object.keys(next)) {
+      if (key === "error" && !next.error) continue;
+      if (next[key] !== undefined) merged[key] = next[key];
+    }
+    return merged;
+  }
+
+  return {
+    FLAG,
+    parseRowerData,
+    parseHeartRate,
+    mergeRowerData,
+  };
+});
+
+  </script>
+  <script>
+
+(function () {
+  "use strict";
+
+  const FTMS_SERVICE = 0x1826;
+  const ROWER_DATA = 0x2ad1;
+  const HR_SERVICE = 0x180d;
+  const HR_MEASUREMENT = 0x2a37;
+  const STORAGE = "rowing-overlay-v1";
+
+  const els = {
+    stage: document.getElementById("stage"),
+    stats: document.getElementById("stats"),
+    ytForm: document.getElementById("yt-form"),
+    ytUrl: document.getElementById("yt-url"),
+    status: document.getElementById("status"),
+    error: document.getElementById("error"),
+    hint: document.getElementById("hint"),
+    btnRower: document.getElementById("btn-rower"),
+    btnRowerAll: document.getElementById("btn-rower-all"),
+    btnHr: document.getElementById("btn-hr"),
+    btnDemo: document.getElementById("btn-demo"),
+    btnFs: document.getElementById("btn-fs"),
+    btnHide: document.getElementById("btn-hide"),
+    btnShow: document.getElementById("btn-show"),
+    fontSize: document.getElementById("font-size"),
+    placeholder: document.getElementById("placeholder"),
+  };
+
+  const statEls = {
+    pace: document.getElementById("v-pace"),
+    spm: document.getElementById("v-spm"),
+    watts: document.getElementById("v-watts"),
+    distance: document.getElementById("v-distance"),
+    time: document.getElementById("v-time"),
+    cal: document.getElementById("v-cal"),
+    hr: document.getElementById("v-hr"),
+    hrSource: document.getElementById("hr-source"),
+  };
+
+  const state = {
+    layout: "bottom",
+    fontScale: 1,
+    demo: false,
+    demoTimer: null,
+    hasVideo: false,
+    rower: { device: null, server: null, name: "", data: {} },
+    hr: { device: null, server: null, name: "", bpm: null },
+    player: null,
+    ytReady: false,
+    ytQueue: null,
+    hideTimer: null,
+  };
+
+  function loadPrefs() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE) || "{}");
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(
+        STORAGE,
+        JSON.stringify({
+          layout: state.layout,
+          fontScale: state.fontScale,
+          ytUrl: els.ytUrl.value,
+        })
+      );
+    } catch (e) { /* ignore quota */ }
+  }
+
+  function setError(message) {
+    if (!message) {
+      els.error.hidden = true;
+      els.error.textContent = "";
+      return;
+    }
+    els.error.hidden = false;
+    els.error.textContent = message;
+  }
+
+  function setStatus(html) {
+    els.status.innerHTML = html;
+  }
+
+  function refreshStatus() {
+    const parts = [];
+    if (state.demo) parts.push("<strong>Demo mode</strong> is generating sample data.");
+    if (state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected) {
+      parts.push("Rower: <strong>" + escapeHtml(state.rower.name || "connected") + "</strong>.");
+    } else if (!state.demo) {
+      parts.push("Rower: not connected.");
+    }
+    if (state.hr.device && state.hr.device.gatt && state.hr.device.gatt.connected) {
+      parts.push("Heart rate: <strong>" + escapeHtml(state.hr.name || "connected") + "</strong>.");
+    } else {
+      parts.push("Heart rate: not connected.");
+    }
+    if (!window.isSecureContext) {
+      parts.push("Web Bluetooth needs HTTPS or localhost.");
+    } else if (!("bluetooth" in navigator)) {
+      parts.push("This browser has no Web Bluetooth (use Chrome on the phone or PC to connect hardware).");
+    }
+    setStatus(parts.join(" "));
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function isSecureBluetoothOk() {
+    return window.isSecureContext && "bluetooth" in navigator;
+  }
+
+  function bluetoothPreflight() {
+    if (!window.isSecureContext) {
+      return "This page was not opened over HTTPS (or localhost). Chrome only allows Bluetooth connections from a secure page.";
+    }
+    if (!("bluetooth" in navigator)) {
+      return "This browser does not support Web Bluetooth. On your phone, open this page in Chrome (not Samsung Internet or a YouTube in-app browser). On a PC, use Chrome or Edge.";
+    }
+    return null;
+  }
+
+  function describeBluetoothError(err) {
+    const name = err && err.name;
+    const msg = (err && err.message) || "Unknown error";
+    if (name === "NotFoundError") {
+      return "No device was selected. If your rower did not appear, close the Merach app and Kinomap first (the Q1S allows only one Bluetooth connection at a time), pull the handle a few times to wake the machine, turn Bluetooth and Location on, then try Connect rower again — or use Show all devices.";
+    }
+    if (name === "SecurityError") {
+      return "Chrome blocked Bluetooth. Make sure the page is on HTTPS, and that Bluetooth and Location are turned on (Android requires Location for Bluetooth scanning).";
+    }
+    if (name === "NetworkError" || name === "InvalidStateError") {
+      return "The connection failed or dropped. Close the Merach app if it is open, wait a few seconds, and try again. The Q1S allows only one Bluetooth connection at a time. Details: " + msg;
+    }
+    if (name === "NotSupportedError") {
+      return "This device did not offer the service this app expected. The connection is untested on a Merach Q1S, so your machine may use a slightly different Bluetooth format. Details: " + msg;
+    }
+    if (name === "NotAllowedError") {
+      return "Bluetooth permission was denied. In Chrome, allow Bluetooth (and Location on Android) for this site and try again.";
+    }
+    return "Bluetooth error (" + (name || "unknown") + "): " + msg;
+  }
+
+  function formatPace(seconds) {
+    if (seconds == null || !isFinite(seconds) || seconds <= 0) return "–:––";
+    const s = Math.round(seconds);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ":" + String(r).padStart(2, "0");
+  }
+
+  function formatTime(seconds) {
+    if (seconds == null || !isFinite(seconds) || seconds < 0) return "–:––";
+    const s = Math.floor(seconds);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+    return m + ":" + String(r).padStart(2, "0");
+  }
+
+  function formatDistance(meters) {
+    if (meters == null || !isFinite(meters)) return "–––";
+    return Math.round(meters).toLocaleString("en-US") + " m";
+  }
+
+  function formatSpm(v) {
+    if (v == null || !isFinite(v)) return "––";
+    return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  }
+
+  function formatWatts(v) {
+    if (v == null || !isFinite(v)) return "––";
+    return String(Math.round(v));
+  }
+
+  function formatCal(v) {
+    if (v == null || !isFinite(v)) return "––";
+    return String(Math.round(v));
+  }
+
+  function formatHr(v) {
+    if (v == null || !isFinite(v) || v <= 0) return "––";
+    return String(Math.round(v));
+  }
+
+  function currentStats() {
+    const d = state.rower.data || {};
+    const hrFromWatch = state.hr.bpm;
+    const hrFromRower = d.heartRate;
+    let hr = null;
+    let hrSource = "";
+    if (hrFromWatch != null) {
+      hr = hrFromWatch;
+      hrSource = state.hr.name ? "from " + state.hr.name : "from watch / strap";
+    } else if (hrFromRower != null) {
+      hr = hrFromRower;
+      hrSource = "from rower";
+    } else if (state.demo && d.heartRateDemo != null) {
+      hr = d.heartRateDemo;
+      hrSource = "demo";
+    }
+    return {
+      pace: d.instantaneousPace,
+      spm: d.strokeRate,
+      watts: d.instantaneousPower,
+      distance: d.totalDistance,
+      time: d.elapsedTime,
+      cal: d.totalEnergy,
+      hr: hr,
+      hrSource: hrSource,
+    };
+  }
+
+  function renderStats() {
+    const s = currentStats();
+    statEls.pace.textContent = formatPace(s.pace);
+    statEls.spm.textContent = formatSpm(s.spm);
+    statEls.watts.textContent = formatWatts(s.watts);
+    statEls.distance.textContent = formatDistance(s.distance);
+    statEls.time.textContent = formatTime(s.time);
+    statEls.cal.textContent = formatCal(s.cal);
+    statEls.hr.textContent = formatHr(s.hr);
+    statEls.hrSource.textContent = s.hrSource || "not connected";
+  }
+
+  function setLayout(layout) {
+    state.layout = layout;
+    els.stage.setAttribute("data-layout", layout);
+    document.querySelectorAll(".seg button[data-layout]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-layout") === layout ? "true" : "false");
+    });
+    savePrefs();
+  }
+
+  function setFontScale(scale) {
+    state.fontScale = scale;
+    document.documentElement.style.setProperty("--stat-scale", String(scale));
+    els.fontSize.value = String(Math.round(scale * 100));
+    savePrefs();
+  }
+
+  function setControlsHidden(hidden) {
+    document.body.classList.toggle("controls-hidden", hidden);
+  }
+
+  function parseYouTubeTime(t) {
+    if (t == null || t === "") return 0;
+    const s = String(t);
+    if (/^\d+$/.test(s)) return parseInt(s, 10);
+    const m = s.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i);
+    if (!m) return 0;
+    return (parseInt(m[1] || "0", 10) * 3600) + (parseInt(m[2] || "0", 10) * 60) + parseInt(m[3] || "0", 10);
+  }
+
+  function parseYouTubeInput(raw) {
+    const text = (raw || "").trim();
+    if (!text) return { error: "Paste a YouTube link first." };
+    if (/^[\w-]{11}$/.test(text)) return { videoId: text, playlistId: null, start: 0 };
+    let url;
+    try {
+      url = new URL(text.match(/^https?:\/\//i) ? text : "https://" + text);
+    } catch (e) {
+      return { error: "That does not look like a YouTube link." };
+    }
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+    const allowed = {
+      "youtube.com": 1,
+      "m.youtube.com": 1,
+      "youtu.be": 1,
+      "youtube-nocookie.com": 1,
+      "music.youtube.com": 1,
+    };
+    if (!allowed[host]) {
+      return { error: "Please paste a youtube.com or youtu.be link." };
+    }
+    let videoId = url.searchParams.get("v");
+    const playlistId = url.searchParams.get("list");
+    if (host === "youtu.be") {
+      videoId = url.pathname.split("/").filter(Boolean)[0] || videoId;
+    } else {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (!videoId && parts[0] && ["embed", "shorts", "live", "v", "watch"].indexOf(parts[0]) >= 0) {
+        videoId = parts[1] || videoId;
+      }
+    }
+    if (videoId) {
+      videoId = String(videoId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 11);
+      if (videoId.length !== 11) videoId = null;
+    }
+    const t = url.searchParams.get("t") || url.searchParams.get("start") || ((url.hash.match(/[?&]?t=([^&]+)/) || [])[1]);
+    const start = parseYouTubeTime(t);
+    if (!videoId && !playlistId) {
+      return { error: "Could not find a video or playlist id in that link." };
+    }
+    return { videoId: videoId || null, playlistId: playlistId || null, start: start || 0 };
+  }
+
+  function loadYouTube(info) {
+    const request = function () {
+      if (info.playlistId && !info.videoId) {
+        state.player.loadPlaylist({ listType: "playlist", list: info.playlistId, index: 0 });
+      } else if (info.playlistId && info.videoId) {
+        state.player.loadVideoById({ videoId: info.videoId, startSeconds: info.start || 0 });
+        // Playlist context is kept when the URL included list=; the player still plays the chosen video.
+      } else {
+        state.player.loadVideoById({ videoId: info.videoId, startSeconds: info.start || 0 });
+      }
+      document.body.classList.add("has-video");
+      state.hasVideo = true;
+    };
+    if (state.player && state.ytReady) {
+      request();
+      return;
+    }
+    state.ytQueue = request;
+    if (!window.YT || !window.YT.Player) return;
+    createPlayer();
+  }
+
+  function createPlayer() {
+    if (state.player) return;
+    state.player = new YT.Player("yt-player", {
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        fs: 1,
+        origin: location.origin,
+      },
+      events: {
+        onReady: function () {
+          state.ytReady = true;
+          if (state.ytQueue) {
+            const fn = state.ytQueue;
+            state.ytQueue = null;
+            fn();
+          }
+        },
+        onError: function (e) {
+          setError("YouTube could not play that video (code " + (e && e.data) + "). Try another link, or check that the video allows embedding.");
+        },
+      },
+    });
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    createPlayer();
+  };
+
+  function applyRowerPacket(dataView) {
+    const parsed = FTMS.parseRowerData(dataView);
+    if (parsed.error) {
+      setError("Could not read rower data: " + parsed.error);
+      return;
+    }
+    state.rower.data = FTMS.mergeRowerData(state.rower.data, parsed);
+    renderStats();
+  }
+
+  async function connectRower(showAll) {
+    const blocked = bluetoothPreflight();
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
+    setError("");
+    try {
+      const options = showAll
+        ? { acceptAllDevices: true, optionalServices: [FTMS_SERVICE] }
+        : {
+            filters: [{ services: [FTMS_SERVICE] }, { namePrefix: "MRK" }],
+            optionalServices: [FTMS_SERVICE],
+          };
+      const device = await navigator.bluetooth.requestDevice(options);
+      await attachRower(device);
+    } catch (err) {
+      setError(describeBluetoothError(err));
+    }
+  }
+
+  async function attachRower(device) {
+    stopDemo(false);
+    if (state.rower.device && state.rower.device !== device) {
+      try { state.rower.device.gatt.disconnect(); } catch (e) { /* ignore */ }
+    }
+    state.rower.device = device;
+    state.rower.name = device.name || "Rower";
+    device.addEventListener("gattserverdisconnected", onRowerDisconnected);
+    const server = await device.gatt.connect();
+    state.rower.server = server;
+    let service;
+    try {
+      service = await server.getPrimaryService(FTMS_SERVICE);
+    } catch (err) {
+      setError("Connected to " + (device.name || "the device") + ", but it does not appear to expose the standard Fitness Machine Service (FTMS). This app has not been tested on a Merach Q1S yet, so the machine may use a different Bluetooth format. You can still use Demo mode to try the layout.");
+      refreshStatus();
+      return;
+    }
+    const characteristic = await service.getCharacteristic(ROWER_DATA);
+    await characteristic.startNotifications();
+    characteristic.addEventListener("characteristicvaluechanged", function (event) {
+      applyRowerPacket(event.target.value);
+    });
+    state.rower.data = {};
+    els.btnRower.textContent = "Disconnect rower";
+    els.btnRower.classList.add("on");
+    setError("");
+    refreshStatus();
+    renderStats();
+  }
+
+  function onRowerDisconnected() {
+    els.btnRower.textContent = "Connect rower";
+    els.btnRower.classList.remove("on");
+    if (!state.demo) {
+      setError("The rower disconnected. Close the Merach app if it reopened, wake the machine by pulling the handle, and connect again.");
+    }
+    refreshStatus();
+  }
+
+  function disconnectRower() {
+    if (state.rower.device && state.rower.device.gatt) {
+      try { state.rower.device.gatt.disconnect(); } catch (e) { /* ignore */ }
+    }
+    state.rower = { device: null, server: null, name: "", data: state.demo ? state.rower.data : {} };
+    els.btnRower.textContent = "Connect rower";
+    els.btnRower.classList.remove("on");
+    refreshStatus();
+    renderStats();
+  }
+
+  async function connectHr() {
+    const blocked = bluetoothPreflight();
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
+    setError("");
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [HR_SERVICE] }],
+        optionalServices: [HR_SERVICE],
+      });
+      await attachHr(device);
+    } catch (err) {
+      if (err && err.name === "NotFoundError") {
+        setError("No heart rate device was selected. Start Valt Relay on the Galaxy Watch 7 first (or put on a Bluetooth chest strap), then try again. The watch must be broadcasting heart rate over Bluetooth.");
+        return;
+      }
+      setError(describeBluetoothError(err));
+    }
+  }
+
+  async function attachHr(device) {
+    if (state.hr.device && state.hr.device !== device) {
+      try { state.hr.device.gatt.disconnect(); } catch (e) { /* ignore */ }
+    }
+    state.hr.device = device;
+    state.hr.name = device.name || "Heart rate";
+    device.addEventListener("gattserverdisconnected", onHrDisconnected);
+    const server = await device.gatt.connect();
+    state.hr.server = server;
+    const service = await server.getPrimaryService(HR_SERVICE);
+    const characteristic = await service.getCharacteristic(HR_MEASUREMENT);
+    await characteristic.startNotifications();
+    characteristic.addEventListener("characteristicvaluechanged", function (event) {
+      const parsed = FTMS.parseHeartRate(event.target.value);
+      if (parsed.error) return;
+      state.hr.bpm = parsed.bpm;
+      renderStats();
+    });
+    els.btnHr.textContent = "Disconnect heart rate";
+    els.btnHr.classList.add("on");
+    setError("");
+    refreshStatus();
+    renderStats();
+  }
+
+  function onHrDisconnected() {
+    state.hr.bpm = null;
+    els.btnHr.textContent = "Connect heart rate";
+    els.btnHr.classList.remove("on");
+    refreshStatus();
+    renderStats();
+  }
+
+  function disconnectHr() {
+    if (state.hr.device && state.hr.device.gatt) {
+      try { state.hr.device.gatt.disconnect(); } catch (e) { /* ignore */ }
+    }
+    state.hr = { device: null, server: null, name: "", bpm: null };
+    els.btnHr.textContent = "Connect heart rate";
+    els.btnHr.classList.remove("on");
+    refreshStatus();
+    renderStats();
+  }
+
+  function startDemo() {
+    if (state.demo) return;
+    if (state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected) {
+      disconnectRower();
+    }
+    state.demo = true;
+    els.btnDemo.classList.add("on");
+    els.btnDemo.textContent = "Stop demo";
+    const startedAt = Date.now();
+    let distance = 0;
+    let strokes = 0;
+    let calories = 0;
+    let phase = 0;
+    state.demoTimer = setInterval(function () {
+      const t = (Date.now() - startedAt) / 1000;
+      const spm = 24 + Math.sin(t / 9) * 2.4 + Math.sin(t * 0.35) * 0.4;
+      const watts = 148 + Math.sin(t / 7) * 22 + Math.sin(t * 0.9) * 6;
+      const pace = Math.max(90, Math.round(500 / Math.cbrt(Math.max(watts, 40) / 2.8)));
+      const dt = 0.1;
+      distance += (500 / pace) * dt;
+      calories += watts * dt / 1000; // demo-only, roughly 8–12 kcal/min at typical watts
+      phase += spm / 60 * dt;
+      if (phase >= 1) {
+        phase -= 1;
+        strokes += 1;
+      }
+      const hrDemo = 128 + Math.min(22, t / 25) + Math.sin(t / 18) * 8;
+      state.rower.data = FTMS.mergeRowerData(state.rower.data, {
+        strokeRate: Math.round(spm * 2) / 2,
+        strokeCount: strokes,
+        totalDistance: distance,
+        instantaneousPace: pace,
+        instantaneousPower: Math.round(watts),
+        totalEnergy: calories,
+        elapsedTime: Math.floor(t),
+        heartRateDemo: Math.round(hrDemo),
+      });
+      renderStats();
+    }, 100);
+    setError("");
+    refreshStatus();
+  }
+
+  function stopDemo(clearData) {
+    if (state.demoTimer) {
+      clearInterval(state.demoTimer);
+      state.demoTimer = null;
+    }
+    state.demo = false;
+    els.btnDemo.classList.remove("on");
+    els.btnDemo.textContent = "Demo mode";
+    if (clearData) {
+      state.rower.data = {};
+      renderStats();
+    }
+    refreshStatus();
+  }
+
+  function toggleFullscreen() {
+    const node = document.documentElement;
+    if (!document.fullscreenElement) {
+      if (node.requestFullscreen) node.requestFullscreen();
+    } else if (document.exitFullscreen) {
+      document.exitFullscreen();
+    }
+  }
+
+  function scheduleAutoHide() {
+    if (state.hideTimer) clearTimeout(state.hideTimer);
+    if (!document.fullscreenElement) return;
+    state.hideTimer = setTimeout(function () {
+      if (document.fullscreenElement) setControlsHidden(true);
+    }, 4000);
+  }
+
+  function onActivity() {
+    if (!document.fullscreenElement) return;
+    setControlsHidden(false);
+    scheduleAutoHide();
+  }
+
+  els.ytForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    const info = parseYouTubeInput(els.ytUrl.value);
+    if (info.error) {
+      setError(info.error);
+      return;
+    }
+    setError("");
+    savePrefs();
+    loadYouTube(info);
+  });
+
+  els.btnRower.addEventListener("click", function () {
+    if (state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected) {
+      disconnectRower();
+    } else {
+      connectRower(false);
+    }
+  });
+  els.btnRowerAll.addEventListener("click", function () { connectRower(true); });
+  els.btnHr.addEventListener("click", function () {
+    if (state.hr.device && state.hr.device.gatt && state.hr.device.gatt.connected) {
+      disconnectHr();
+    } else {
+      connectHr();
+    }
+  });
+  els.btnDemo.addEventListener("click", function () {
+    if (state.demo) stopDemo(true);
+    else startDemo();
+  });
+  els.btnFs.addEventListener("click", toggleFullscreen);
+  els.btnHide.addEventListener("click", function () { setControlsHidden(true); });
+  els.btnShow.addEventListener("click", function () {
+    setControlsHidden(false);
+    if (document.fullscreenElement) scheduleAutoHide();
+  });
+  document.querySelectorAll(".seg button[data-layout]").forEach(function (btn) {
+    btn.addEventListener("click", function () { setLayout(btn.getAttribute("data-layout")); });
+  });
+  els.fontSize.addEventListener("input", function () {
+    setFontScale(parseInt(els.fontSize.value, 10) / 100);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "h" || e.key === "H") setControlsHidden(!document.body.classList.contains("controls-hidden"));
+    if (e.key === "f" || e.key === "F") toggleFullscreen();
+    if (e.key === "d" || e.key === "D") {
+      if (state.demo) stopDemo(true);
+      else startDemo();
+    }
+    if (e.key === "1") setLayout("bottom");
+    if (e.key === "2") setLayout("corner");
+    if (e.key === "3") setLayout("split");
+    if (e.key === "Escape") setControlsHidden(false);
+  });
+  document.addEventListener("mousemove", onActivity);
+  document.addEventListener("touchstart", onActivity, { passive: true });
+  document.addEventListener("fullscreenchange", function () {
+    els.btnFs.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+    if (document.fullscreenElement) scheduleAutoHide();
+    else setControlsHidden(false);
+  });
+
+  const prefs = loadPrefs();
+  if (prefs.layout) setLayout(prefs.layout);
+  else setLayout("bottom");
+  if (prefs.fontScale) setFontScale(prefs.fontScale);
+  else setFontScale(1);
+  if (prefs.ytUrl) els.ytUrl.value = prefs.ytUrl;
+
+  const params = new URLSearchParams(location.search);
+  if (params.get("url")) {
+    els.ytUrl.value = params.get("url");
+  }
+  if (params.get("layout")) setLayout(params.get("layout"));
+  if (params.get("demo") === "1" || params.get("demo") === "true") startDemo();
+
+  if (!window.isSecureContext) {
+    setError("This page is not on HTTPS or localhost, so Chrome will not allow a Bluetooth connection to the rower. Open it over a secure link, or on a computer use a local server at http://localhost. Demo mode and YouTube still work.");
+  }
+
+  refreshStatus();
+  renderStats();
+
+  // Expose parse helper for debugging in the console.
+  window.RowingOverlay = { parseYouTubeInput: parseYouTubeInput, state: state };
+})();
+
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
