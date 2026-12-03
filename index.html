@@ -1277,7 +1277,17 @@ body.has-video #placeholder { display: none; }
   function toggleFullscreen() {
     const node = document.documentElement;
     if (!document.fullscreenElement) {
-      if (node.requestFullscreen) node.requestFullscreen();
+      if (node.requestFullscreen) {
+        var rp = node.requestFullscreen();
+        var lockLandscape = function () {
+          try {
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock("landscape").catch(function () {});
+            }
+          } catch (err) {}
+        };
+        if (rp && rp.then) rp.then(lockLandscape); else lockLandscape();
+      }
     } else if (document.exitFullscreen) {
       document.exitFullscreen();
     }
@@ -1358,6 +1368,9 @@ body.has-video #placeholder { display: none; }
   document.addEventListener("touchstart", onActivity, { passive: true });
   document.addEventListener("fullscreenchange", function () {
     els.btnFs.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+    if (!document.fullscreenElement) {
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (err) {}
+    }
     if (document.fullscreenElement) scheduleAutoHide();
     else setControlsHidden(false);
   });
