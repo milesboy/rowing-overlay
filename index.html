@@ -27,6 +27,7 @@
   --ok: #7ee0b1;
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
   --stat-scale: 1;
+  --overlay-alpha: 0.45;
   --radius: 16px;
   --font-ui: "DM Sans", system-ui, sans-serif;
   --font-stat: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
@@ -270,11 +271,11 @@ body.has-video #placeholder { display: none; }
   align-items: flex-end;
   gap: 1.2vw;
   padding: 1.1rem 1.4rem 1rem;
-  background: var(--panel);
+  background: rgba(8, 12, 18, var(--overlay-alpha));
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
 }
 #stage[data-layout="bottom"] .stat .value {
   font-size: calc(3.4rem * var(--stat-scale));
@@ -294,11 +295,11 @@ body.has-video #placeholder { display: none; }
   gap: 0.45rem;
   width: min(32vw, 420px);
   padding: 1rem 1.15rem 0.95rem;
-  background: var(--panel);
+  background: rgba(8, 12, 18, var(--overlay-alpha));
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
 }
 #stage[data-layout="corner"] .stat {
   flex-direction: row;
@@ -407,12 +408,15 @@ body.has-video #placeholder { display: none; }
       <label class="size-wrap">Text size
         <input id="font-size" type="range" min="70" max="170" value="100" step="5">
       </label>
+      <label class="size-wrap">See-through
+        <input id="overlay-alpha" type="range" min="0" max="90" value="55" step="5">
+      </label>
       <button type="button" id="btn-fs">Fullscreen</button>
       <button type="button" id="btn-hide">Hide controls</button>
     </div>
     <p id="status">Starting…</p>
     <p id="error" hidden></p>
-    <p id="hint" class="hint">Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts.</p>
+    <p id="hint" class="hint">Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts.</p>
   </header>
   <button type="button" id="btn-show">Show controls</button>
   <main id="stage" data-layout="bottom">
@@ -1347,6 +1351,22 @@ body.has-video #placeholder { display: none; }
   document.querySelectorAll(".seg button[data-layout]").forEach(function (btn) {
     btn.addEventListener("click", function () { setLayout(btn.getAttribute("data-layout")); });
   });
+  (function () {
+    var sl = document.getElementById("overlay-alpha");
+    if (!sl) return;
+    function apply(v) {
+      document.documentElement.style.setProperty("--overlay-alpha", String((100 - v) / 100));
+    }
+    var saved = null;
+    try { saved = localStorage.getItem("rowOverlaySeeThrough"); } catch (err) {}
+    if (saved !== null && !isNaN(parseInt(saved, 10))) sl.value = saved;
+    apply(parseInt(sl.value, 10));
+    sl.addEventListener("input", function () {
+      apply(parseInt(sl.value, 10));
+      try { localStorage.setItem("rowOverlaySeeThrough", sl.value); } catch (err) {}
+    });
+  })();
+
   els.fontSize.addEventListener("input", function () {
     setFontScale(parseInt(els.fontSize.value, 10) / 100);
   });
