@@ -1681,8 +1681,19 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     }, 4000);
   }
 
-  function onActivity() {
+  function activityFromKnobPad(e) {
+    var node = e && e.target;
+    if (!node) return false;
+    if (node.nodeType !== 1) node = node.parentElement;
+    return !!(node && node.closest && node.closest("#level-pad"));
+  }
+
+  function onActivity(e) {
     if (!document.fullscreenElement) return;
+    // The knob pad is used mid-row, often several taps in a row. Counting
+    // those taps as wake-ups opens the setup header, which reflows the page
+    // and covers the pad until the idle timer hides it again.
+    if (activityFromKnobPad(e)) return;
     setControlsHidden(false);
     scheduleAutoHide();
   }
@@ -1749,15 +1760,19 @@ body.controls-hidden #stage[data-layout="split"] #stats {
 
   function bindLevelHold(button, delta) {
     var repeatTimer = null;
-    var pointerHandled = false;
-    function stop() {
+    var gesture = false;
+    var lastPointerAt = 0;
+    function stopRepeat() {
       if (repeatTimer) clearTimeout(repeatTimer);
       repeatTimer = null;
+    }
+    function markPointer() {
+      lastPointerAt = Date.now();
     }
     function step() {
       var next = state.knobLevel + delta;
       if (next < 1 || next > 16) {
-        stop();
+        stopRepeat();
         return;
       }
       setKnobLevel(next);
@@ -1766,33 +1781,48 @@ body.controls-hidden #stage[data-layout="split"] #stats {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (button.disabled) return;
       e.preventDefault();
-      pointerHandled = true;
+      gesture = true;
+      markPointer();
       step();
-      stop();
+      stopRepeat();
       repeatTimer = setTimeout(function tick() {
         step();
         repeatTimer = setTimeout(tick, 150);
       }, 420);
     });
+    // A finger tap also produces a click, and on a phone that click arrives
+    // on a later turn than pointerup. Stepping from both events moves two
+    // notches per tap. Keyboard activation is a click with no pointerdown,
+    // so those still step.
     button.addEventListener("click", function () {
-      if (pointerHandled) {
-        pointerHandled = false;
-        return;
-      }
+      if (Date.now() - lastPointerAt < 1000) return;
       step();
     });
-    function endPointer() {
-      stop();
-      setTimeout(function () { pointerHandled = false; }, 0);
+    function endGesture() {
+      stopRepeat();
+      if (!gesture) return;
+      gesture = false;
+      markPointer();
     }
-    window.addEventListener("pointerup", endPointer);
-    window.addEventListener("pointercancel", endPointer);
+    window.addEventListener("pointerup", endGesture);
+    window.addEventListener("pointercancel", endGesture);
     button.addEventListener("pointerleave", function (e) {
-      if (e.pointerType === "mouse") stop();
+      if (e.pointerType === "mouse") stopRepeat();
     });
   }
   bindLevelHold(els.levelDown, -1);
   bindLevelHold(els.levelUp, 1);
+
+  // Keep knob gestures from bubbling into the fullscreen "wake the header"
+  // listeners. The check in onActivity is the backup for mouse events that
+  // Chrome synthesizes after a touch and still targets the pad.
+  var levelPad = document.getElementById("level-pad");
+  levelPad.addEventListener("touchstart", function (e) {
+    e.stopPropagation();
+  }, { passive: true });
+  levelPad.addEventListener("mousemove", function (e) {
+    e.stopPropagation();
+  });
 
   function rememberProfileIfValid() {
     var age = Number(els.age.value);
