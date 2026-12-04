@@ -198,6 +198,24 @@ body.controls-hidden #btn-show { display: inline-block; }
 }
 #yt-player { z-index: 1; }
 #placeholder { z-index: 2; }
+#yt-note {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  transform: translateX(-50%);
+  z-index: 7;
+  margin: 0;
+  max-width: min(88%, 36rem);
+  padding: 10px 14px;
+  background: rgba(8, 12, 18, 0.9);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  text-align: center;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+}
+#yt-note[hidden] { display: none; }
 #placeholder {
   position: absolute;
   inset: 0;
@@ -556,6 +574,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
         </div>
         <button type="button" id="level-up" aria-label="Raise knob level">+</button>
       </div>
+      <p id="yt-note" hidden aria-live="polite"></p>
       <div id="yt-player"></div>
       <div id="placeholder">
         <h1>Watch a video with your numbers on screen</h1>
@@ -879,6 +898,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     btnCopy: document.getElementById("btn-copy"),
     fontSize: document.getElementById("font-size"),
     placeholder: document.getElementById("placeholder"),
+    ytNote: document.getElementById("yt-note"),
     levelDown: document.getElementById("level-down"),
     levelUp: document.getElementById("level-up"),
     age: document.getElementById("profile-age"),
@@ -912,6 +932,11 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     player: null,
     ytReady: false,
     ytQueue: null,
+    playlistSeek: null,
+    playlistAdvanceFrom: null,
+    playlistEndTimer: null,
+    suppressEndedUntil: 0,
+    noteTimer: null,
     hideTimer: null,
     knobLevel: 8,
     levelTrail: [8],
@@ -1351,7 +1376,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   function parseYouTubeInput(raw) {
     const text = (raw || "").trim();
     if (!text) return { error: "Paste a YouTube link first." };
-    if (/^[\w-]{11}$/.test(text)) return { videoId: text, playlistId: null, start: 0 };
+    if (/^[\w-]{11}$/.test(text)) return { videoId: text, playlistId: null, start: 0, index: null };
     let url;
     try {
       url = new URL(text.match(/^https?:\/\//i) ? text : "https://" + text);
@@ -1388,21 +1413,189 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     if (!videoId && !playlistId) {
       return { error: "Could not find a video or playlist id in that link." };
     }
-    return { videoId: videoId || null, playlistId: playlistId || null, start: start || 0 };
+    // YouTube's index= query param is 1-based. null means the link did not say.
+    return {
+      videoId: videoId || null,
+      playlistId: playlistId || null,
+      start: start || 0,
+      index: parsePlaylistIndex(url.searchParams.get("index")),
+    };
+  }
+
+  function parsePlaylistIndex(raw) {
+    if (raw == null || raw === "") return null;
+    var n = parseInt(String(raw), 10);
+    if (!isFinite(n) || n < 1) return null;
+    return n - 1;
+  }
+
+  function youtubeLoadPlan(info) {
+    if (info && info.playlistId) {
+      return {
+        mode: "playlist",
+        playlistId: info.playlistId,
+        index: info.index == null ? 0 : info.index,
+        startSeconds: info.start || 0,
+        seekVideoId: (info.videoId && info.index == null) ? info.videoId : null,
+      };
+    }
+    return {
+      mode: "video",
+      videoId: info && info.videoId,
+      startSeconds: (info && info.start) || 0,
+      seekVideoId: null,
+    };
+  }
+
+  function playlistSeekIndex(videoId, ids) {
+    if (!videoId || !ids || !ids.length) return null;
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i] === videoId) return i;
+    }
+    return -1;
+  }
+
+  function shouldAdvancePlaylist(ids, index, advancedFrom) {
+    if (!ids || !ids.length) return false;
+    if (index == null || index < 0) return false;
+    if (index >= ids.length - 1) return false;
+    if (advancedFrom === index) return false;
+    return true;
+  }
+
+  function safePlaylist(player) {
+    try {
+      var ids = player && player.getPlaylist && player.getPlaylist();
+      if (!ids || !ids.length) return null;
+      return ids;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function safeIndex(player) {
+    try {
+      var n = player && player.getPlaylistIndex && player.getPlaylistIndex();
+      return typeof n === "number" ? n : -1;
+    } catch (e) {
+      return -1;
+    }
+  }
+
+  function isEndedState(data) {
+    if (window.YT && YT.PlayerState && typeof YT.PlayerState.ENDED === "number") {
+      return data === YT.PlayerState.ENDED;
+    }
+    return data === 0;
+  }
+
+  function clearPlaylistEndTimer() {
+    if (state.playlistEndTimer) {
+      clearTimeout(state.playlistEndTimer);
+      state.playlistEndTimer = null;
+    }
+  }
+
+  function showYtNote(message) {
+    if (!els.ytNote) return;
+    els.ytNote.hidden = false;
+    els.ytNote.textContent = message;
+    if (state.noteTimer) clearTimeout(state.noteTimer);
+    state.noteTimer = setTimeout(function () {
+      clearYtNote();
+    }, 5000);
+  }
+
+  function clearYtNote() {
+    if (state.noteTimer) clearTimeout(state.noteTimer);
+    state.noteTimer = null;
+    if (!els.ytNote) return;
+    els.ytNote.hidden = true;
+    els.ytNote.textContent = "";
+  }
+
+  function beginYouTubeLoad(info, player) {
+    clearPlaylistEndTimer();
+    clearYtNote();
+    state.playlistAdvanceFrom = null;
+    state.playlistSeek = null;
+    state.suppressEndedUntil = 0;
+    if (!player) return;
+    var plan = youtubeLoadPlan(info);
+    if (plan.mode === "playlist") {
+      player.loadPlaylist({
+        listType: "playlist",
+        list: plan.playlistId,
+        index: plan.index,
+        startSeconds: plan.startSeconds,
+      });
+      if (plan.seekVideoId) {
+        state.playlistSeek = { videoId: plan.seekVideoId, done: false };
+      }
+    } else if (plan.videoId) {
+      player.loadVideoById({ videoId: plan.videoId, startSeconds: plan.startSeconds });
+    }
+    document.body.classList.add("has-video");
+    state.hasVideo = true;
+  }
+
+  function trySeekPlaylistVideo(player) {
+    var seek = state.playlistSeek;
+    if (!seek || seek.done) return false;
+    var ids = safePlaylist(player);
+    if (!ids) return false;
+    seek.done = true;
+    var at = playlistSeekIndex(seek.videoId, ids);
+    if (at > 0 && player.playVideoAt) {
+      try { player.playVideoAt(at); } catch (e) { /* ignore */ }
+      return true;
+    }
+    return false;
+  }
+
+  function handlePlayerStateChange(event) {
+    var player = state.player;
+    if (!player) return;
+    if (trySeekPlaylistVideo(player)) return;
+    if (!event || !isEndedState(event.data)) return;
+    if (state.suppressEndedUntil && Date.now() < state.suppressEndedUntil) return;
+    var ids = safePlaylist(player);
+    var idx = safeIndex(player);
+    if (!shouldAdvancePlaylist(ids, idx, state.playlistAdvanceFrom)) return;
+    state.playlistAdvanceFrom = idx;
+    var endedIndex = idx;
+    clearPlaylistEndTimer();
+    state.playlistEndTimer = setTimeout(function () {
+      state.playlistEndTimer = null;
+      var current = state.player;
+      if (!current) return;
+      if (safeIndex(current) !== endedIndex) return;
+      var nowIds = safePlaylist(current);
+      if (!nowIds || endedIndex >= nowIds.length - 1) return;
+      try { current.nextVideo(); } catch (e) { /* ignore */ }
+    }, 500);
+  }
+
+  function handlePlayerError(event) {
+    var code = event && event.data;
+    var embedBlocked = code === 101 || code === 150;
+    var player = state.player;
+    var ids = safePlaylist(player);
+    var idx = safeIndex(player);
+    if (embedBlocked && ids && idx > -1 && idx < ids.length - 1) {
+      state.playlistAdvanceFrom = idx;
+      state.suppressEndedUntil = Date.now() + 1000;
+      showYtNote("Skipped a video that can't be embedded. Playing the next one.");
+      setError("");
+      try { player.nextVideo(); } catch (e) { /* ignore */ }
+      return;
+    }
+    setError("YouTube could not play that video (code " + code + "). Try another link, or check that the video allows embedding.");
   }
 
   function loadYouTube(info) {
     const request = function () {
-      if (info.playlistId && !info.videoId) {
-        state.player.loadPlaylist({ listType: "playlist", list: info.playlistId, index: 0 });
-      } else if (info.playlistId && info.videoId) {
-        state.player.loadVideoById({ videoId: info.videoId, startSeconds: info.start || 0 });
-        // Playlist context is kept when the URL included list=; the player still plays the chosen video.
-      } else {
-        state.player.loadVideoById({ videoId: info.videoId, startSeconds: info.start || 0 });
-      }
-      document.body.classList.add("has-video");
-      state.hasVideo = true;
+      beginYouTubeLoad(info, state.player);
     };
     if (state.player && state.ytReady) {
       request();
@@ -1434,9 +1627,8 @@ body.controls-hidden #stage[data-layout="split"] #stats {
             fn();
           }
         },
-        onError: function (e) {
-          setError("YouTube could not play that video (code " + (e && e.data) + "). Try another link, or check that the video allows embedding.");
-        },
+        onStateChange: handlePlayerStateChange,
+        onError: handlePlayerError,
       },
     });
   }
@@ -1940,6 +2132,12 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   // Expose parse helper for debugging in the console.
   window.RowingOverlay = {
     parseYouTubeInput: parseYouTubeInput,
+    youtubeLoadPlan: youtubeLoadPlan,
+    playlistSeekIndex: playlistSeekIndex,
+    shouldAdvancePlaylist: shouldAdvancePlaylist,
+    beginYouTubeLoad: beginYouTubeLoad,
+    handlePlayerStateChange: handlePlayerStateChange,
+    handlePlayerError: handlePlayerError,
     state: state,
     resistanceLb: resistanceLb,
     resistanceLbWhole: resistanceLbWhole,
