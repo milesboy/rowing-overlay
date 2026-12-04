@@ -552,7 +552,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
         <div class="level-readout">
           <div class="level-kicker">Knob</div>
           <div class="level-num" id="v-level">8</div>
-          <div class="level-lbs" id="v-lbs" title="Estimated handle resistance. Merach does not publish pounds for each knob level."><span class="est">EST</span> 45 lb</div>
+          <div class="level-lbs" id="v-lbs" title="Estimated handle resistance. Merach does not publish pounds for each knob level."><span class="est">EST</span> 12 lb</div>
         </div>
         <button type="button" id="level-up" aria-label="Raise knob level">+</button>
       </div>
@@ -930,27 +930,22 @@ body.controls-hidden #stage[data-layout="split"] #stats {
    * Index 0 is unused so level N is Q1S_RESISTANCE_LB_ESTIMATE[N].
    *
    * ESTIMATE, not a Merach specification and not a measured curve.
-   * Nothing published gives force per level. What is published is only a peak,
-   * and the peaks disagree:
-   *   - Merach UK Q1S page says both "up to 30 kg" and "up to 35 kg"
-   *     (about 66–77 lb) on the same page. The user manual only says the knob
-   *     has 16 speeds.
-   *   - Some retail listings say 32 kg (about 70 lb).
-   *   - Merach's own May 2026 R15 / Q1S / R7 comparison lists the Q1S peak
-   *     at 70 lb (https://merachfit.com/blogs/rowing-machines/merach-magnetic-rower-reviews).
-   * No reviewer force table for the Q1S (or a similar Merach magnetic rower)
-   * turned up. This overlay uses the ceiling Roy asked for: about 85 lb at
-   * level 16, which is higher than those published peaks.
-   *
-   * Shape: linear from a nonzero 10 lb at level 1 to 85 lb at level 16,
-   * in 5 lb steps. Level 1 is not zero because the lightest magnet setting
-   * still brakes the flywheel. Replace this array if you measure the machine.
-   * To redo a linear map: lb = 10 + (85 - 10) * (level - 1) / 15.
+   * Merach does not publish force per notch. This is Roy's physical model
+   * of the manual magnet knob:
+   *   - Each evenly spaced notch moves the magnet a fixed distance, so the
+   *     magnet-to-flywheel gap d changes linearly with the notch.
+   *   - Force falls off with the square of that gap:
+   *       F = F16 * (d16 / d)^2
+   *   - Endpoints are 5 lb at level 1 and 85 lb at level 16. With pure
+   *     inverse-square the gap ratio d1/d16 is sqrt(85/5) = sqrt(17).
+   * The numbers below are that curve rounded to 0.1 lb. The overlay shows
+   * them rounded to the nearest whole pound. Replace the array if you
+   * measure the machine.
    */
   var Q1S_RESISTANCE_LB_ESTIMATE = [
     null,
-    10, 15, 20, 25, 30, 35, 40, 45,
-    50, 55, 60, 65, 70, 75, 80, 85,
+    5, 5.5, 6.2, 6.9, 7.9, 8.9, 10.3, 12.0,
+    14.1, 16.8, 20.4, 25.3, 32.2, 42.4, 58.2, 85,
   ];
 
   function clampLevel(n) {
@@ -963,6 +958,10 @@ body.controls-hidden #stage[data-layout="split"] #stats {
 
   function resistanceLb(level) {
     return Q1S_RESISTANCE_LB_ESTIMATE[clampLevel(level)];
+  }
+
+  function resistanceLbWhole(level) {
+    return Math.round(resistanceLb(level));
   }
 
   function clampAge(n) {
@@ -1057,7 +1056,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
 
   function refreshStatus() {
     const parts = [];
-    parts.push("Knob: <strong>" + state.knobLevel + "</strong> (est. " + resistanceLb(state.knobLevel) + " lb).");
+    parts.push("Knob: <strong>" + state.knobLevel + "</strong> (est. " + resistanceLbWhole(state.knobLevel) + " lb).");
     if (state.demo) parts.push("<strong>Demo mode</strong> is generating sample data.");
     if (state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected) {
       parts.push("Rower: <strong>" + escapeHtml(state.rower.name || "connected") + "</strong>.");
@@ -1216,7 +1215,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   }
 
   function renderLevel() {
-    var lb = resistanceLb(state.knobLevel);
+    var lb = resistanceLbWhole(state.knobLevel);
     statEls.level.textContent = String(state.knobLevel);
     statEls.lbs.innerHTML = '<span class="est">EST</span> ' + lb + " lb";
     els.levelDown.disabled = state.knobLevel <= 1;
@@ -1262,7 +1261,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   function buildWorkoutSummary() {
     var s = currentStats();
     var profile = currentProfile();
-    var lb = resistanceLb(state.knobLevel);
+    var lb = resistanceLbWhole(state.knobLevel);
     var lines = [
       "Rowing Overlay",
       "Knob level: " + state.knobLevel + " of 16",
@@ -1943,6 +1942,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     parseYouTubeInput: parseYouTubeInput,
     state: state,
     resistanceLb: resistanceLb,
+    resistanceLbWhole: resistanceLbWhole,
     keytelKcalPerMin: keytelKcalPerMin,
     buildWorkoutSummary: buildWorkoutSummary,
     setKnobLevel: setKnobLevel,
