@@ -512,6 +512,38 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   }
   .level-num { font-size: calc(2.4rem * var(--stat-scale)); }
 }
+.awake-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px rgba(126, 224, 177, 0.28);
+  vertical-align: middle;
+}
+.awake-inline { color: var(--ok); font-weight: 600; }
+.awake-inline .awake-dot { margin-right: 4px; }
+#awake-float {
+  position: fixed;
+  z-index: 28;
+  top: 10px;
+  right: 132px;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(8, 12, 18, 0.78);
+  border: 1px solid var(--line);
+  color: var(--ok);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+body.controls-hidden #awake-float:not([hidden]) { display: inline-flex; }
+#keep-awake { accent-color: var(--ok); width: auto; }
 
   </style>
 </head>
@@ -543,6 +575,10 @@ body.controls-hidden #stage[data-layout="split"] #stats {
       <button type="button" id="btn-fs">Fullscreen</button>
       <button type="button" id="btn-hide">Hide controls</button>
       <button type="button" id="btn-copy">Copy summary</button>
+      <label class="size-wrap">
+        <input id="keep-awake" type="checkbox" checked>
+        Keep screen awake
+      </label>
     </div>
     <div class="actions profile-actions">
       <span class="field-note">For HR kcal</span>
@@ -560,9 +596,10 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     </div>
     <p id="status">Starting…</p>
     <p id="error" hidden></p>
-    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob.</p>
+    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held.</p>
   </header>
   <button type="button" id="btn-show">Show controls</button>
+  <div id="awake-float" hidden><span class="awake-dot"></span> Screen awake</div>
   <main id="stage" data-layout="bottom">
     <div id="video-wrap">
       <div id="level-pad" aria-label="Q1S resistance knob">
@@ -903,6 +940,8 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     levelUp: document.getElementById("level-up"),
     age: document.getElementById("profile-age"),
     weight: document.getElementById("profile-weight"),
+    keepAwake: document.getElementById("keep-awake"),
+    awakeFloat: document.getElementById("awake-float"),
   };
 
   const statEls = {
@@ -946,6 +985,16 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     hrKcal: 0,
     hrKcalLastAt: null,
     hrKcalLastBpm: null,
+    keepAwake: true,
+    videoPlaying: false,
+    userActivated: false,
+    wakeSentinel: null,
+    wakeLockApi: null,
+    releasingWake: false,
+    fallbackOn: false,
+    fallbackVideo: null,
+    fallbackDraw: null,
+    wakeRetries: [],
   };
 
   var LB_TO_KG = 0.45359237;
@@ -1060,6 +1109,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
           sex: state.sex,
           age: state.age,
           weightLb: state.weightLb,
+          keepAwake: state.keepAwake,
         })
       );
     } catch (e) { /* ignore quota */ }
@@ -1095,10 +1145,221 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     }
     if (!window.isSecureContext) {
       parts.push("Web Bluetooth needs HTTPS or localhost.");
-    } else if (!("bluetooth" in navigator)) {
+    } else     if (!("bluetooth" in navigator)) {
       parts.push("This browser has no Web Bluetooth (use Chrome on the phone or PC to connect hardware).");
     }
+    if (isAwakeHeld()) {
+      parts.push("<span class=\"awake-inline\"><span class=\"awake-dot\"></span>Screen awake</span>");
+    }
+    if (els.awakeFloat) els.awakeFloat.hidden = !isAwakeHeld();
     setStatus(parts.join(" "));
+  }
+
+  function wakeSessionActive(flags) {
+    if (!flags || !flags.keepAwake) return false;
+    return !!(flags.demo || flags.rowerConnected || flags.videoPlaying);
+  }
+
+  function currentWakeFlags() {
+    var device = state.rower && state.rower.device;
+    var gatt = device && device.gatt;
+    return {
+      keepAwake: !!state.keepAwake,
+      demo: !!state.demo,
+      rowerConnected: !!(gatt && gatt.connected),
+      videoPlaying: !!state.videoPlaying,
+    };
+  }
+
+  function isAwakeHeld() {
+    var sentinel = state.wakeSentinel;
+    if (sentinel && !sentinel.released) return true;
+    return !!state.fallbackOn;
+  }
+
+  function getWakeLockManager() {
+    if (state.wakeLockApi === false) return null;
+    if (state.wakeLockApi && state.wakeLockApi.request) return state.wakeLockApi;
+    try {
+      if (typeof navigator !== "undefined" && navigator.wakeLock && navigator.wakeLock.request) {
+        return navigator.wakeLock;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function allowWakeRetry() {
+    var now = Date.now();
+    state.wakeRetries = (state.wakeRetries || []).filter(function (t) { return now - t < 5000; });
+    if (state.wakeRetries.length >= 4) return false;
+    state.wakeRetries.push(now);
+    return true;
+  }
+
+  function stopFallbackDraw() {
+    if (state.fallbackDraw) {
+      clearInterval(state.fallbackDraw);
+      state.fallbackDraw = null;
+    }
+  }
+
+  function ensureFallbackVideo() {
+    if (state.fallbackVideo) return state.fallbackVideo;
+    var video = document.createElement("video");
+    video.id = "wake-fallback";
+    video.muted = true;
+    video.defaultMuted = true;
+    video.loop = true;
+    video.setAttribute("muted", "");
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+    video.setAttribute("aria-hidden", "true");
+    video.tabIndex = -1;
+    video.style.cssText = "position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;right:0;";
+    var stream = null;
+    try {
+      var canvas = document.createElement("canvas");
+      canvas.width = 2;
+      canvas.height = 2;
+      var ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, 2, 2);
+      }
+      if (canvas.captureStream) {
+        stream = canvas.captureStream(1);
+        state.fallbackDraw = setInterval(function () {
+          if (ctx) ctx.fillRect(0, 0, 1, 1);
+        }, 1000);
+      }
+      if (stream) video.srcObject = stream;
+    } catch (e) {
+      stream = null;
+    }
+    if (!stream) {
+      stopFallbackDraw();
+      return null;
+    }
+    document.body.appendChild(video);
+    state.fallbackVideo = video;
+    return video;
+  }
+
+  function startFallbackVideo() {
+    if (!state.userActivated) return;
+    var video;
+    try { video = ensureFallbackVideo(); } catch (e) { video = null; }
+    if (!video) return;
+    var pending;
+    try { pending = video.play(); } catch (e) { pending = null; }
+    state.fallbackOn = true;
+    if (pending && pending.then) {
+      pending.then(function () {
+        state.fallbackOn = true;
+        refreshStatus();
+      }).catch(function () {
+        state.fallbackOn = false;
+        refreshStatus();
+      });
+    }
+  }
+
+  function stopFallbackVideo() {
+    state.fallbackOn = false;
+    if (!state.fallbackVideo) return;
+    try { state.fallbackVideo.pause(); } catch (e) { /* ignore */ }
+  }
+
+  function watchSentinel(sentinel) {
+    sentinel.addEventListener("release", function () {
+      if (state.wakeSentinel === sentinel) state.wakeSentinel = null;
+      if (state.releasingWake) {
+        refreshStatus();
+        return;
+      }
+      if (!wakeSessionActive(currentWakeFlags()) || document.visibilityState !== "visible") {
+        refreshStatus();
+        return;
+      }
+      if (!allowWakeRetry()) {
+        startFallbackVideo();
+        refreshStatus();
+        return;
+      }
+      syncWakeLock();
+    });
+  }
+
+  function dropSentinel() {
+    var sentinel = state.wakeSentinel;
+    state.wakeSentinel = null;
+    if (!sentinel || sentinel.released) return Promise.resolve();
+    state.releasingWake = true;
+    var done = Promise.resolve();
+    try { done = sentinel.release() || done; } catch (e) { done = Promise.resolve(); }
+    return Promise.resolve(done).then(function () {
+      state.releasingWake = false;
+    }, function () {
+      state.releasingWake = false;
+    });
+  }
+
+  function syncWakeLock() {
+    if (state.wakeBusy) {
+      state.wakeAgain = true;
+      return state.wakeBusy;
+    }
+    var run = (async function () {
+      try {
+        if (!wakeSessionActive(currentWakeFlags())) {
+          stopFallbackVideo();
+          await dropSentinel();
+          return;
+        }
+        if (document.visibilityState === "hidden") return;
+        var manager = getWakeLockManager();
+        if (manager) {
+          if (state.wakeSentinel && !state.wakeSentinel.released) {
+            stopFallbackVideo();
+            return;
+          }
+          try {
+            var sentinel = await manager.request("screen");
+            state.wakeSentinel = sentinel;
+            watchSentinel(sentinel);
+            stopFallbackVideo();
+            return;
+          } catch (e) { /* silent; try the video fallback */ }
+        }
+        if (state.userActivated) startFallbackVideo();
+      } catch (e) { /* silent */ }
+    })();
+    state.wakeBusy = run.then(function () {
+      state.wakeBusy = null;
+      refreshStatus();
+      if (state.wakeAgain) {
+        state.wakeAgain = false;
+        syncWakeLock();
+      }
+    }, function () {
+      state.wakeBusy = null;
+      refreshStatus();
+    });
+    return state.wakeBusy;
+  }
+
+  function noteVideoPlayback(event) {
+    if (!event || typeof event.data !== "number") return;
+    var data = event.data;
+    var playing;
+    if (window.YT && YT.PlayerState) {
+      playing = data === YT.PlayerState.PLAYING || data === YT.PlayerState.BUFFERING;
+    } else {
+      playing = data === 1 || data === 3;
+    }
+    if (playing === state.videoPlaying) return;
+    state.videoPlaying = playing;
+    syncWakeLock();
   }
 
   function escapeHtml(s) {
@@ -1554,6 +1815,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   }
 
   function handlePlayerStateChange(event) {
+    noteVideoPlayback(event);
     var player = state.player;
     if (!player) return;
     if (trySeekPlaylistVideo(player)) return;
@@ -1684,6 +1946,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     } catch (err) {
       setError("Connected to " + (device.name || "the device") + ", but it does not appear to expose the standard Fitness Machine Service (FTMS). This app has not been tested on a Merach Q1S yet, so the machine may use a different Bluetooth format. You can still use Demo mode to try the layout.");
       refreshStatus();
+      syncWakeLock();
       return;
     }
     const characteristic = await service.getCharacteristic(ROWER_DATA);
@@ -1697,6 +1960,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     setError("");
     refreshStatus();
     renderStats();
+    syncWakeLock();
   }
 
   function onRowerDisconnected() {
@@ -1706,6 +1970,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
       setError("The rower disconnected. Close the Merach app if it reopened, wake the machine by pulling the handle, and connect again.");
     }
     refreshStatus();
+    syncWakeLock();
   }
 
   function disconnectRower() {
@@ -1717,6 +1982,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     els.btnRower.classList.remove("on");
     refreshStatus();
     renderStats();
+    syncWakeLock();
   }
 
   async function connectHr() {
@@ -1827,6 +2093,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     }, 100);
     setError("");
     refreshStatus();
+    syncWakeLock();
   }
 
   function stopDemo(clearData) {
@@ -1843,6 +2110,7 @@ body.controls-hidden #stage[data-layout="split"] #stats {
       renderStats();
     }
     refreshStatus();
+    syncWakeLock();
   }
 
   function toggleFullscreen() {
@@ -2044,6 +2312,21 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   els.weight.addEventListener("input", rememberProfileIfValid);
   els.age.addEventListener("change", commitProfileFromInputs);
   els.weight.addEventListener("change", commitProfileFromInputs);
+  els.keepAwake.addEventListener("change", function () {
+    state.keepAwake = !!els.keepAwake.checked;
+    state.userActivated = true;
+    state.wakeRetries = [];
+    savePrefs();
+    syncWakeLock();
+  });
+  document.addEventListener("pointerdown", function () {
+    state.userActivated = true;
+    state.wakeRetries = [];
+    if (wakeSessionActive(currentWakeFlags())) syncWakeLock();
+  }, true);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") syncWakeLock();
+  });
   document.querySelectorAll(".seg button[data-sex]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       state.sex = clampSex(btn.getAttribute("data-sex"));
@@ -2103,6 +2386,8 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   if (prefs.sex) state.sex = clampSex(prefs.sex);
   if (prefs.age != null) state.age = clampAge(prefs.age);
   if (prefs.weightLb != null) state.weightLb = clampWeightLb(prefs.weightLb);
+  if (prefs.keepAwake === false) state.keepAwake = false;
+  els.keepAwake.checked = !!state.keepAwake;
   els.age.value = String(state.age);
   els.weight.value = String(state.weightLb);
   document.querySelectorAll(".seg button[data-sex]").forEach(function (b) {
@@ -2145,6 +2430,10 @@ body.controls-hidden #stage[data-layout="split"] #stats {
     buildWorkoutSummary: buildWorkoutSummary,
     setKnobLevel: setKnobLevel,
     Q1S_RESISTANCE_LB_ESTIMATE: Q1S_RESISTANCE_LB_ESTIMATE,
+    wakeSessionActive: wakeSessionActive,
+    syncWakeLock: syncWakeLock,
+    isAwakeHeld: isAwakeHeld,
+    currentWakeFlags: currentWakeFlags,
   };
 })();
 
