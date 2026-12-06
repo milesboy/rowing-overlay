@@ -674,7 +674,22 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 10px 12px;
   box-shadow: var(--shadow);
 }
-#recover-banner p { margin: 0 0 8px; }
+#recover-banner p, #hr-peak-banner p { margin: 0 0 8px; }
+#hr-peak-banner {
+  position: fixed;
+  z-index: 56;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  background: #121821;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+}
+#hr-peak-banner[hidden] { display: none; }
+#zone-ranges { flex-basis: 100%; }
 .recover-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 
   </style>
@@ -733,10 +748,11 @@ button:disabled { opacity: 0.45; cursor: default; }
       <label class="size-wrap">Max HR
         <input id="hr-max" type="number" inputmode="numeric" min="120" max="220" step="1" value="165" aria-label="Maximum heart rate">
       </label>
+      <span id="zone-ranges" class="field-note"></span>
     </div>
     <p id="status">Starting…</p>
     <p id="error" hidden></p>
-    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. End workout saves the session to Log on this phone. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones.</p>
+    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. End workout saves the session to Log on this phone. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones. Changing them recalculates every saved session.</p>
   </header>
   <button type="button" id="btn-show">Show controls</button>
   <div id="awake-float" hidden><span class="awake-dot"></span> Screen awake</div>
@@ -797,6 +813,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     </aside>
   </main>
   <div id="recover-banner" hidden></div>
+  <div id="hr-peak-banner" hidden></div>
   <section id="log-view" hidden aria-label="Workout log">
     <div class="log-bar">
       <h2>Workout log</h2>
@@ -1175,6 +1192,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     hrRest: 60,
     hrMax: 165,
     showDemoSessions: false,
+    dismissedHrPeak: 0,
     workout: null,
     saveDialogOpen: false,
     pendingSession: null,
@@ -1300,6 +1318,7 @@ button:disabled { opacity: 0.45; cursor: default; }
           hrRest: state.hrRest,
           hrMax: state.hrMax,
           showDemoSessions: state.showDemoSessions,
+          dismissedHrPeak: state.dismissedHrPeak || 0,
         })
       );
     } catch (e) { /* ignore quota */ }
@@ -2601,6 +2620,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   if (prefs.hrRest != null) state.hrRest = clampHrRest(prefs.hrRest);
   if (prefs.hrMax != null) state.hrMax = clampHrMax(prefs.hrMax);
   if (prefs.showDemoSessions === true) state.showDemoSessions = true;
+  if (prefs.dismissedHrPeak != null) state.dismissedHrPeak = num(prefs.dismissedHrPeak);
   els.keepAwake.checked = !!state.keepAwake;
   var hrRestInput = document.getElementById("hr-rest");
   var hrMaxInput = document.getElementById("hr-max");
@@ -2688,6 +2708,77 @@ button:disabled { opacity: 0.45; cursor: default; }
       "Z4 " + e[3] + "–" + e[4],
       "Z5 " + e[4] + "+",
     ];
+  }
+
+  // Edges are Karvonen cut points at 50/60/70/80/90% of heart-rate reserve.
+  // Rest 60 and max 165 land on 112, 123, 134, 144 and 155. A beat on a
+  // boundary counts in the higher zone, so 155 is Z5.
+  function copyHrHist(hist) {
+    var out = {};
+    if (!hist || typeof hist !== "object") return out;
+    Object.keys(hist).forEach(function (k) {
+      var bpm = Math.round(Number(k));
+      var sec = Number(hist[k]);
+      if (bpm >= 40 && bpm <= 220 && isFinite(sec) && sec > 0) out[String(bpm)] = sec;
+    });
+    return out;
+  }
+
+  function copyHrSeries(series) {
+    if (!Array.isArray(series)) return [];
+    var out = [];
+    series.forEach(function (p) {
+      if (!p) return;
+      var bpm = Math.round(Number(p.bpm));
+      var t = Number(p.t);
+      if (bpm >= 40 && bpm <= 220 && isFinite(t)) out.push({ t: t, bpm: bpm });
+    });
+    return out.slice(-1000);
+  }
+
+  function zoneMsForSession(s, rest, max) {
+    if (rest == null) rest = state.hrRest;
+    if (max == null) max = state.hrMax;
+    var ms = [0, 0, 0, 0, 0];
+    var hist = s && s.hrHist;
+    if (!hist) return ms;
+    Object.keys(hist).forEach(function (k) {
+      var bpm = Math.round(Number(k));
+      var sec = Number(hist[k]);
+      if (!isFinite(bpm) || !isFinite(sec) || sec <= 0) return;
+      if (bpm < 40 || bpm > 220) return;
+      var z = zoneForHr(bpm, rest, max);
+      if (z >= 1 && z <= 5) ms[z - 1] += sec * 1000;
+    });
+    return ms;
+  }
+
+  function sessionPeakHr(s) {
+    var peak = 0;
+    if (s && s.maxHr != null && isFinite(Number(s.maxHr))) peak = Number(s.maxHr);
+    var hist = s && s.hrHist;
+    if (hist) {
+      Object.keys(hist).forEach(function (k) {
+        var bpm = Number(k);
+        var sec = Number(hist[k]);
+        if (sec > 0 && bpm > peak) peak = bpm;
+      });
+    }
+    return peak;
+  }
+
+  function highestKnownHr() {
+    var peak = 0;
+    loadLog().forEach(function (s) {
+      var n = sessionPeakHr(s);
+      if (n > peak) peak = n;
+    });
+    loadDrafts().forEach(function (s) {
+      var n = sessionPeakHr(s);
+      if (n > peak) peak = n;
+    });
+    if (state.workout && state.workout.hrPeak > peak) peak = state.workout.hrPeak;
+    return Math.round(peak);
   }
 
   function num(v) {
@@ -2811,14 +2902,14 @@ button:disabled { opacity: 0.45; cursor: default; }
       wattsMax: null,
       hrSum: 0,
       hrMs: 0,
-      zoneMs: [0, 0, 0, 0, 0],
+      hrHist: {},
+      hrSeries: [],
+      lastHrSeriesAt: null,
       levelSum: 0,
       levelMs: 0,
       levelsUsed: [],
       rowerKcal: 0,
       hrKcal: 0,
-      hrRest: state.hrRest,
-      hrMaxSetting: state.hrMax,
       hrPeak: 0,
       notes: "",
       footPain: null,
@@ -2862,9 +2953,19 @@ button:disabled { opacity: 0.45; cursor: default; }
       if (sample.hr != null) {
         w.hrSum += sample.hr * dt;
         w.hrMs += dt;
-        if (sample.hr > w.hrPeak) w.hrPeak = sample.hr;
-        var z = zoneForHr(sample.hr, w.hrRest, w.hrMaxSetting);
-        if (z >= 1 && z <= 5) w.zoneMs[z - 1] += dt;
+        var bpm = Math.round(sample.hr);
+        if (bpm < 40) bpm = 40;
+        if (bpm > 220) bpm = 220;
+        var crossed = bpm > w.hrPeak && bpm > state.hrMax;
+        if (bpm > w.hrPeak) w.hrPeak = bpm;
+        var key = String(bpm);
+        w.hrHist[key] = (w.hrHist[key] || 0) + dt / 1000;
+        if (w.lastHrSeriesAt == null || now - w.lastHrSeriesAt >= 5000) {
+          w.hrSeries.push({ t: Math.round((now - w.startedAt) / 1000), bpm: bpm });
+          if (w.hrSeries.length > 1000) w.hrSeries.shift();
+          w.lastHrSeriesAt = now;
+        }
+        if (crossed) considerPeakPrompt();
       }
       if (sample.level) {
         w.levelSum += sample.level * dt;
@@ -2899,9 +3000,8 @@ button:disabled { opacity: 0.45; cursor: default; }
       hrKcal: w.hrKcal || 0,
       avgHr: avgHr,
       maxHr: w.hrPeak || null,
-      zoneMs: (w.zoneMs || [0, 0, 0, 0, 0]).slice(),
-      hrRest: w.hrRest,
-      hrMaxSetting: w.hrMaxSetting,
+      hrHist: copyHrHist(w.hrHist),
+      hrSeries: copyHrSeries(w.hrSeries),
       avgLevel: avgLevel,
       estLb: roundedLevel != null ? resistanceLbWhole(roundedLevel) : null,
       levelsUsed: (w.levelsUsed || []).slice(),
@@ -2961,15 +3061,98 @@ button:disabled { opacity: 0.45; cursor: default; }
     }
   }
 
-  function zoneSummary(s) {
-    var labels = zoneLabel(s.hrRest || 60, s.hrMaxSetting || 165);
+  function zoneSummary(s, rest, max) {
+    var useRest = rest == null ? state.hrRest : rest;
+    var useMax = max == null ? state.hrMax : max;
+    var labels = zoneLabel(useRest, useMax);
+    var zones = zoneMsForSession(s, useRest, useMax);
     var parts = [];
     for (var i = 0; i < 5; i++) {
-      var ms = (s.zoneMs && s.zoneMs[i]) || 0;
-      if (ms <= 0) continue;
-      parts.push(labels[i] + " " + formatTime(Math.round(ms / 1000)));
+      if (zones[i] <= 0) continue;
+      parts.push(labels[i] + " " + formatTime(Math.round(zones[i] / 1000)));
     }
     return parts.length ? parts.join(", ") : "no heart rate";
+  }
+
+  function refreshZoneRanges() {
+    var el = document.getElementById("zone-ranges");
+    if (!el) return;
+    el.textContent = zoneLabel(state.hrRest, state.hrMax).join(" · ");
+  }
+
+  function considerPeakPrompt() {
+    var el = document.getElementById("hr-peak-banner");
+    if (!el) return;
+    var peak = highestKnownHr();
+    if (!(peak > state.hrMax) || (state.dismissedHrPeak && peak <= state.dismissedHrPeak)) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    if (!el.hidden && el.getAttribute("data-peak") === String(peak)) return;
+    el.hidden = false;
+    el.setAttribute("data-peak", String(peak));
+    el.innerHTML = "<p>New peak HR " + peak + ". Use it as your max?</p>" +
+      "<div class='recover-row'><button type='button' id='hr-peak-yes'>Use it</button>" +
+      "<button type='button' id='hr-peak-no'>Not now</button></div>";
+  }
+
+  function acceptPeakHr() {
+    var peak = highestKnownHr();
+    if (!(peak > 0)) return;
+    state.hrMax = clampHrMax(Math.round(peak));
+    if (state.hrMax <= state.hrRest) state.hrRest = clampHrRest(Math.max(30, state.hrMax - 20));
+    var maxEl = document.getElementById("hr-max");
+    var restEl = document.getElementById("hr-rest");
+    if (maxEl) maxEl.value = String(state.hrMax);
+    if (restEl) restEl.value = String(state.hrRest);
+    state.dismissedHrPeak = 0;
+    savePrefs();
+    refreshZoneRanges();
+    considerPeakPrompt();
+    var logEl = document.getElementById("log-view");
+    if (logEl && !logEl.hidden) renderLog();
+    showYtNote("Max HR is now " + state.hrMax + ". Zones updated.");
+  }
+
+  function dismissPeakHr() {
+    state.dismissedHrPeak = highestKnownHr();
+    savePrefs();
+    considerPeakPrompt();
+  }
+
+  function svgHrSeries(series) {
+    var points = copyHrSeries(series);
+    if (!points.length) return "<p class='empty'>No heart-rate samples in this session.</p>";
+    var w = 640;
+    var h = 140;
+    var left = 36;
+    var right = 8;
+    var top = 12;
+    var bottom = 22;
+    var innerW = w - left - right;
+    var innerH = h - top - bottom;
+    var min = points[0].bpm;
+    var max = points[0].bpm;
+    var t0 = points[0].t;
+    var t1 = points[points.length - 1].t;
+    points.forEach(function (p) {
+      if (p.bpm < min) min = p.bpm;
+      if (p.bpm > max) max = p.bpm;
+    });
+    if (min === max) { min -= 5; max += 5; }
+    if (t0 === t1) t1 = t0 + 1;
+    function xAt(t) { return left + innerW * (t - t0) / (t1 - t0); }
+    function yAt(v) { return top + innerH * (1 - (v - min) / (max - min)); }
+    var d = "";
+    points.forEach(function (p, i) {
+      d += (i ? "L" : "M") + xAt(p.t).toFixed(1) + "," + yAt(p.bpm).toFixed(1);
+    });
+    return "<svg viewBox='0 0 " + w + " " + h + "' role='img' aria-label='Heart rate during the session'>" +
+      "<path d='" + d + "' fill='none' stroke='#ff6b7a' stroke-width='2.5'/>" +
+      "<text x='" + (left - 4) + "' y='" + (top + 8) + "' fill='#9aa3b2' font-size='11' text-anchor='end'>" + max + "</text>" +
+      "<text x='" + (left - 4) + "' y='" + (top + innerH) + "' fill='#9aa3b2' font-size='11' text-anchor='end'>" + min + "</text>" +
+      "</svg>";
   }
 
   function sessionSummaryText(s) {
@@ -2990,7 +3173,7 @@ button:disabled { opacity: 0.45; cursor: default; }
       "Rower kcal: " + formatCal(s.rowerKcal),
       "HR kcal (Keytel 2005 estimate): " + (s.hrKcal != null ? (Math.round(s.hrKcal * 10) / 10).toFixed(1) : "––"),
       "Heart rate: " + formatHr(s.avgHr) + (s.maxHr ? " (max " + formatHr(s.maxHr) + ")" : ""),
-      "HR zones (Karvonen, rest " + (s.hrRest || 60) + ", max " + (s.hrMaxSetting || 165) + "): " + zoneSummary(s)
+      "HR zones (Karvonen, rest " + state.hrRest + ", max " + state.hrMax + "): " + zoneSummary(s)
     );
     if (s.profile) lines.push("Profile: " + s.profile.sex + ", age " + s.profile.age + ", " + s.profile.weightLb + " lb");
     if (s.notes) lines.push("Notes: " + s.notes);
@@ -2999,10 +3182,6 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
 
   function sanitizeSession(s) {
-    var zones = [0, 0, 0, 0, 0];
-    if (Array.isArray(s.zoneMs)) {
-      for (var i = 0; i < 5; i++) zones[i] = num(s.zoneMs[i]);
-    }
     var levels = [];
     if (Array.isArray(s.levelsUsed)) {
       s.levelsUsed.forEach(function (n) {
@@ -3028,9 +3207,8 @@ button:disabled { opacity: 0.45; cursor: default; }
       hrKcal: num(s.hrKcal),
       avgHr: numOrNull(s.avgHr),
       maxHr: numOrNull(s.maxHr),
-      zoneMs: zones,
-      hrRest: num(s.hrRest) || 60,
-      hrMaxSetting: num(s.hrMaxSetting) || 165,
+      hrHist: copyHrHist(s.hrHist),
+      hrSeries: copyHrSeries(s.hrSeries),
       avgLevel: numOrNull(s.avgLevel),
       estLb: numOrNull(s.estLb),
       levelsUsed: levels,
@@ -3169,6 +3347,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     }
     deleteDraft(clean.id);
     closeSaveDialog();
+    considerPeakPrompt();
     showYtNote(clean.demo ? "Demo workout saved. Show demo sessions in the log to chart it." : "Workout saved.");
   }
 
@@ -3278,7 +3457,19 @@ button:disabled { opacity: 0.45; cursor: default; }
       html += "<p class='field-note'>kcal is heart-rate calories when that session has them, otherwise the rower’s kcal.</p>";
     }
     html += "<p class='field-note'>Zones now: " + escapeHtml(zoneLabel(state.hrRest, state.hrMax).join(" · ")) +
-      ". A beat on the boundary counts in the higher zone. Saved sessions keep the zones they were recorded with.</p>";
+      ". A beat on the boundary counts in the higher zone. Time in zone is recalculated from each session's heart-rate histogram.</p>";
+    var zoneTotals = [0, 0, 0, 0, 0];
+    shown.forEach(function (s) {
+      var zms = zoneMsForSession(s);
+      for (var zi = 0; zi < 5; zi++) zoneTotals[zi] += zms[zi];
+    });
+    var zoneNames = zoneLabel(state.hrRest, state.hrMax);
+    html += "<div class='log-pbs'>";
+    for (var zi2 = 0; zi2 < 5; zi2++) {
+      html += "<div class='log-card'><div class='k'>" + escapeHtml(zoneNames[zi2]) + "</div><div class='v'>" +
+        escapeHtml(formatTime(Math.round(zoneTotals[zi2] / 1000))) + "</div></div>";
+    }
+    html += "</div>";
     function pts(pick, fmt) {
       var out = [];
       shown.forEach(function (s) {
@@ -3310,7 +3501,7 @@ button:disabled { opacity: 0.45; cursor: default; }
         ? (hiddenDemos + " demo session" + (hiddenDemos === 1 ? "" : "s") + " hidden. Check Show demo sessions.")
         : "No workouts saved yet. Row, or turn on Demo mode, then End workout.") + "</p>";
     } else {
-      html += "<div class='log-scroll'><table class='log-table'><thead><tr><th>When</th><th>Time</th><th>Distance</th><th>Pace</th><th>SPM</th><th>Watts</th><th>HR</th><th>HR kcal</th><th>Level</th><th></th></tr></thead><tbody>";
+      html += "<div class='log-scroll'><table class='log-table'><thead><tr><th>When</th><th>Time</th><th>Distance</th><th>Pace</th><th>SPM</th><th>Watts</th><th>HR</th><th>HR kcal</th><th>Zones</th><th>Level</th><th></th></tr></thead><tbody>";
       shown.slice().sort(function (a, b) { return b.startedAt - a.startedAt; }).forEach(function (s) {
         html += "<tr><td>" + escapeHtml(formatWhen(s.startedAt)) + (s.demo ? "<span class='tag-demo'>Demo</span>" : "") +
           (s.notes ? "<div class='field-note'>" + escapeHtml(s.notes) + "</div>" : "") + "</td>" +
@@ -3321,10 +3512,15 @@ button:disabled { opacity: 0.45; cursor: default; }
           "<td>" + escapeHtml(formatWatts(s.avgWatts)) + "</td>" +
           "<td>" + escapeHtml(formatHr(s.avgHr)) + "</td>" +
           "<td>" + (s.hrKcal ? Math.round(s.hrKcal) : "––") + "</td>" +
+          "<td>" + escapeHtml(zoneSummary(s)) + "</td>" +
           "<td>" + (s.avgLevel != null ? (Math.round(s.avgLevel * 10) / 10) + (s.estLb != null ? " · " + s.estLb + " lb" : "") : "––") + "</td>" +
-          "<td><button type='button' data-act='copy' data-id='" + escapeHtml(s.id) + "'>Copy</button> " +
+          "<td><button type='button' data-act='hr' data-id='" + escapeHtml(s.id) + "'>HR</button> " +
+          "<button type='button' data-act='copy' data-id='" + escapeHtml(s.id) + "'>Copy</button> " +
           "<button type='button' data-act='notes' data-id='" + escapeHtml(s.id) + "'>Notes</button> " +
           "<button type='button' data-act='delete' data-id='" + escapeHtml(s.id) + "'>Delete</button></td></tr>";
+        if (state.logHrSession === s.id) {
+          html += "<tr><td colspan='11'>" + svgHrSeries(s.hrSeries) + "</td></tr>";
+        }
       });
       html += "</tbody></table></div>";
     }
@@ -3343,28 +3539,41 @@ button:disabled { opacity: 0.45; cursor: default; }
     return s;
   }
 
-  function exportCsv() {
-    var cols = ["id", "startedAt", "demo", "movingSec", "distanceM", "strokes", "avgSpm", "maxSpm", "avgWatts", "maxWatts", "avgPaceSec", "rowerKcal", "hrKcal", "avgHr", "maxHr", "z1Sec", "z2Sec", "z3Sec", "z4Sec", "z5Sec", "avgLevel", "estLb", "levels", "notes", "footPain"];
+  function csvLogText() {
+    var cols = ["id", "startedAt", "demo", "movingSec", "distanceM", "strokes", "avgSpm", "maxSpm", "avgWatts", "maxWatts", "avgPaceSec", "rowerKcal", "hrKcal", "avgHr", "maxHr", "z1Min", "z2Min", "z3Min", "z4Min", "z5Min", "hrRestUsed", "hrMaxUsed", "avgLevel", "estLb", "levels", "notes", "footPain"];
     var lines = [cols.join(",")];
+    function mins(ms) { return (ms / 60000).toFixed(2); }
     loadLog().forEach(function (s) {
-      var zones = s.zoneMs || [];
+      var zones = zoneMsForSession(s, state.hrRest, state.hrMax);
       var row = [
         s.id, new Date(s.startedAt).toISOString(), s.demo ? "1" : "0",
         Math.round((s.movingMs || 0) / 1000), s.distanceM, s.strokes,
         s.avgSpm, s.maxSpm, s.avgWatts, s.maxWatts, s.avgPace,
         s.rowerKcal, s.hrKcal, s.avgHr, s.maxHr,
-        Math.round((zones[0] || 0) / 1000), Math.round((zones[1] || 0) / 1000), Math.round((zones[2] || 0) / 1000),
-        Math.round((zones[3] || 0) / 1000), Math.round((zones[4] || 0) / 1000),
+        mins(zones[0]), mins(zones[1]), mins(zones[2]), mins(zones[3]), mins(zones[4]),
+        state.hrRest, state.hrMax,
         s.avgLevel, s.estLb, (s.levelsUsed || []).join(" "), s.notes, s.footPain,
       ];
       lines.push(row.map(csvCell).join(","));
     });
-    downloadText("rowing-log.csv", lines.join("\n"), "text/csv");
+    return lines.join("\n");
+  }
+
+  function exportCsv() {
+    downloadText("rowing-log.csv", csvLogText(), "text/csv");
+  }
+
+  function exportPayload() {
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      hrSettings: { rest: state.hrRest, max: state.hrMax },
+      sessions: loadLog(),
+    };
   }
 
   function exportJson() {
-    var payload = { version: 1, exportedAt: new Date().toISOString(), sessions: loadLog() };
-    downloadText("rowing-log.json", JSON.stringify(payload, null, 2), "application/json");
+    downloadText("rowing-log.json", JSON.stringify(exportPayload(), null, 2), "application/json");
   }
 
   function downloadText(filename, text, type) {
@@ -3422,6 +3631,7 @@ button:disabled { opacity: 0.45; cursor: default; }
           try {
             var added = importJsonText(String(reader.result || ""));
             showYtNote(added ? ("Imported " + added + " workout" + (added === 1 ? "" : "s") + ".") : "Nothing new to import.");
+            considerPeakPrompt();
             renderLog();
           } catch (e) {
             showYtNote("Could not import that file.");
@@ -3444,7 +3654,10 @@ button:disabled { opacity: 0.45; cursor: default; }
       var session = findSession(id);
       if (!session) return;
       var act = btn.getAttribute("data-act");
-      if (act === "copy") {
+      if (act === "hr") {
+        state.logHrSession = state.logHrSession === id ? null : id;
+        renderLog();
+      } else if (act === "copy") {
         copyText(sessionSummaryText(session)).then(function () {
           showYtNote("Summary copied.");
         }).catch(function () {
@@ -3495,13 +3708,24 @@ button:disabled { opacity: 0.45; cursor: default; }
       if (restEl) restEl.value = String(state.hrRest);
       if (maxEl) maxEl.value = String(state.hrMax);
       savePrefs();
+      refreshZoneRanges();
+      considerPeakPrompt();
+      var logEl = document.getElementById("log-view");
+      if (logEl && !logEl.hidden) renderLog();
     }
     if (restEl) restEl.addEventListener("change", commitHrZones);
     if (maxEl) maxEl.addEventListener("change", commitHrZones);
     window.addEventListener("pagehide", function () {
       if (state.workout) writeDraftSnapshot(workoutSnapshot(state.workout));
     });
+    var peakBanner = document.getElementById("hr-peak-banner");
+    if (peakBanner) peakBanner.addEventListener("click", function (e) {
+      if (e.target && e.target.id === "hr-peak-yes") acceptPeakHr();
+      if (e.target && e.target.id === "hr-peak-no") dismissPeakHr();
+    });
+    refreshZoneRanges();
     refreshRecoverBanner();
+    considerPeakPrompt();
     updateEndButton();
   }
 
@@ -3532,6 +3756,12 @@ button:disabled { opacity: 0.45; cursor: default; }
     currentWakeFlags: currentWakeFlags,
     zoneEdges: zoneEdges,
     zoneForHr: zoneForHr,
+    zoneMsForSession: zoneMsForSession,
+    sessionPeakHr: sessionPeakHr,
+    highestKnownHr: highestKnownHr,
+    csvLogText: csvLogText,
+    exportPayload: exportPayload,
+    considerPeakPrompt: considerPeakPrompt,
     workoutSnapshot: workoutSnapshot,
     applyWorkoutSample: applyWorkoutSample,
     beginWorkout: beginWorkout,
