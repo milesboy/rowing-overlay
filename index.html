@@ -297,7 +297,8 @@ body.has-video #placeholder { display: none; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 #stage[data-layout="bottom"] .stat .value {
   font-size: calc(3.4rem * var(--stat-scale));
@@ -321,7 +322,8 @@ body.has-video #placeholder { display: none; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 #stage[data-layout="corner"] .stat {
   flex-direction: row;
@@ -391,17 +393,23 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   z-index: 6;
   display: flex;
   align-items: stretch;
+  flex-wrap: nowrap;
   gap: 8px;
   padding: 8px;
+  max-width: calc(100% - 3%);
   background: rgba(8, 12, 18, var(--overlay-alpha));
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
   pointer-events: auto;
   user-select: none;
   touch-action: manipulation;
 }
-#level-pad button {
+#level-pad .knob-btn {
   width: clamp(72px, 9vw, 104px);
   min-height: clamp(72px, 9vw, 104px);
   padding: 0;
@@ -410,15 +418,63 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   font-weight: 600;
   line-height: 1;
   border-radius: 14px;
-  background: #1c2533;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   touch-action: manipulation;
 }
-#level-pad button:hover { background: #2a3a52; }
-#level-pad button:active { background: #2e3d54; }
+#level-pad .knob-btn:hover,
+#level-pad .workout-controls button:hover { background: rgba(255, 255, 255, 0.2); }
+#level-pad .knob-btn:active,
+#level-pad .workout-controls button:active { background: rgba(255, 255, 255, 0.28); }
 #level-pad button:disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   cursor: default;
 }
+.workout-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+}
+.workout-controls button {
+  flex: 1;
+  min-width: clamp(96px, 14vw, 136px);
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: clamp(0.95rem, 1.8vw, 1.15rem);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  touch-action: manipulation;
+}
+#paused-flag {
+  position: absolute;
+  left: 50%;
+  bottom: 28%;
+  transform: translateX(-50%);
+  z-index: 6;
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(8, 12, 18, var(--overlay-alpha));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+#paused-flag[hidden] { display: none; }
 .level-readout {
   display: flex;
   flex-direction: column;
@@ -505,12 +561,20 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   #stage[data-layout="bottom"] .stat .value { font-size: calc(2.2rem * var(--stat-scale)); }
   #stage[data-layout="bottom"] .stat.pace .value { font-size: calc(2.7rem * var(--stat-scale)); }
   #stage[data-layout="bottom"] #stats { padding: 0.55rem 1rem; }
-  #level-pad button {
+  #level-pad .knob-btn {
     width: 64px;
     min-height: 64px;
     font-size: 2.2rem;
   }
+  #level-pad { flex-wrap: wrap; }
+  .workout-controls { flex: 1 1 100%; }
+  .workout-controls button { min-height: 48px; min-width: 84px; flex: 1; }
   .level-num { font-size: calc(2.4rem * var(--stat-scale)); }
+}
+@media (max-width: 720px) {
+  #level-pad { flex-wrap: wrap; }
+  .workout-controls { flex: 1 1 100%; }
+  .workout-controls button { flex: 1; min-width: 0; }
 }
 .awake-dot {
   display: inline-block;
@@ -774,7 +838,6 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       <button type="button" id="btn-hr">Connect heart rate</button>
       <button type="button" id="btn-reconnect" class="primary" hidden>Reconnect last devices</button>
       <button type="button" id="btn-demo">Demo mode</button>
-      <button type="button" id="btn-end-workout" disabled>End workout</button>
       <button type="button" id="btn-log">Log</button>
       <div class="seg" role="group" aria-label="Layout">
         <button type="button" data-layout="bottom" aria-pressed="true">Overlay bar</button>
@@ -862,21 +925,27 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     </div>
     <p id="status">Starting…</p>
     <p id="error" hidden></p>
-    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. End workout saves the session to Log on this phone. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones. Changing them recalculates every saved session. Auto-connect last devices is on by default. Fully automatic reconnect needs Chrome to remember Bluetooth devices. If you see Reconnect last devices, one tap reconnects when that permission is already saved, and otherwise opens the chooser for heart rate, then the rower. Optional: in chrome://flags, enable “Use the new permissions backend for Web Bluetooth”, connect once, and later visits can connect with no tap. Cloud sync is optional and writes workouts only to a private repo you name, never to this public site. Who's rowing picks the person for this phone. The first profile is Roy, and you can rename it. Each person has their own log and sync folder.</p>
+    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob, S start or stop, P or Space pause. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. Start, Pause, and Stop sit beside the knob and stay up when the header is hidden. Stop asks before the workout is saved to the log. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones. Changing them recalculates every saved session. Auto-connect last devices is on by default. Fully automatic reconnect needs Chrome to remember Bluetooth devices. If you see Reconnect last devices, one tap reconnects when that permission is already saved, and otherwise opens the chooser for heart rate, then the rower. Optional: in chrome://flags, enable “Use the new permissions backend for Web Bluetooth”, connect once, and later visits can connect with no tap. Cloud sync is optional and writes workouts only to a private repo you name, never to this public site. Who's rowing picks the person for this phone. The first profile is Roy, and you can rename it. Each person has their own log and sync folder.</p>
   </header>
   <button type="button" id="btn-show">Show controls</button>
   <div id="awake-float" hidden><span class="awake-dot"></span> Screen awake</div>
   <main id="stage" data-layout="bottom">
     <div id="video-wrap">
-      <div id="level-pad" aria-label="Q1S resistance knob">
-        <button type="button" id="level-down" aria-label="Lower knob level">−</button>
+      <div id="level-pad" aria-label="Q1S resistance knob and workout">
+        <button type="button" class="knob-btn" id="level-down" aria-label="Lower knob level">−</button>
         <div class="level-readout">
           <div class="level-kicker">Knob</div>
           <div class="level-num" id="v-level">8</div>
           <div class="level-lbs" id="v-lbs" title="Estimated handle resistance. Merach does not publish pounds for each knob level."><span class="est">EST</span> 12 lb</div>
         </div>
-        <button type="button" id="level-up" aria-label="Raise knob level">+</button>
+        <button type="button" class="knob-btn" id="level-up" aria-label="Raise knob level">+</button>
+        <div class="workout-controls">
+          <button type="button" id="btn-start">Start</button>
+          <button type="button" id="btn-pause" hidden>Pause</button>
+          <button type="button" id="btn-stop" disabled>Stop</button>
+        </div>
       </div>
+      <p id="paused-flag" hidden>PAUSED</p>
       <p id="yt-note" hidden aria-live="polite"></p>
       <div id="yt-player"></div>
       <div id="placeholder">
@@ -1324,6 +1393,8 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     reconnectJob: { hr: 0, rower: 0 },
     reconnectWatch: { hr: null, rower: null },
     workout: null,
+    workoutPaused: false,
+    pauseSawRest: false,
     saveDialogOpen: false,
     pendingSession: null,
     pendingMode: "save",
@@ -2156,14 +2227,17 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   }
 
   function renderStats() {
-    accumulateHrCalories(Date.now());
-    observeWorkout(Date.now());
+    var now = Date.now();
+    if (state.workout && state.workoutPaused) state.hrKcalLastAt = now;
+    else accumulateHrCalories(now);
+    observeWorkout(now);
     const s = currentStats();
     statEls.pace.textContent = formatPace(s.pace);
     statEls.spm.textContent = formatSpm(s.spm);
     statEls.watts.textContent = formatWatts(s.watts);
     statEls.distance.textContent = formatDistance(s.distance);
-    statEls.time.textContent = formatTime(s.time);
+    if (state.workout) statEls.time.textContent = formatTime(Math.round(state.workout.movingMs / 1000));
+    else statEls.time.textContent = formatTime(s.time);
     statEls.cal.textContent = formatCal(s.cal);
     statEls.calSource.textContent = state.demo ? "rower · demo" : "rower";
     var hasHr = s.hr != null && isFinite(s.hr) && s.hr > 0;
@@ -3248,6 +3322,13 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   levelPad.addEventListener("mousemove", function (e) {
     e.stopPropagation();
   });
+  var startBtn = document.getElementById("btn-start");
+  var pauseBtn = document.getElementById("btn-pause");
+  var stopBtn = document.getElementById("btn-stop");
+  if (startBtn) startBtn.addEventListener("click", startWorkoutNow);
+  if (pauseBtn) pauseBtn.addEventListener("click", toggleWorkoutPause);
+  if (stopBtn) stopBtn.addEventListener("click", stopWorkout);
+  updateEndButton();
 
   function rememberProfileIfValid() {
     var age = Number(els.age.value);
@@ -3337,7 +3418,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   }, 1000);
 
   document.addEventListener("keydown", function (e) {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
     if (e.key === "h" || e.key === "H") setControlsHidden(!document.body.classList.contains("controls-hidden"));
     if (e.key === "f" || e.key === "F") toggleFullscreen();
     if (e.key === "d" || e.key === "D") {
@@ -3349,6 +3430,15 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     if (e.key === "3") setLayout("split");
     if (e.key === "+" || e.key === "=") setKnobLevel(state.knobLevel + 1);
     if (e.key === "-" || e.key === "_") setKnobLevel(state.knobLevel - 1);
+    if ((e.key === "s" || e.key === "S") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (state.workout) stopWorkout();
+      else startWorkoutNow();
+    }
+    if ((e.key === "p" || e.key === "P" || e.key === " ") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === " " && e.target && e.target.closest && e.target.closest("button, a, select")) return;
+      if (e.key === " ") e.preventDefault();
+      if (state.workout) toggleWorkoutPause();
+    }
     if (e.key === "Escape") {
       var logEl = document.getElementById("log-view");
       if (logEl && !logEl.hidden) {
@@ -3667,8 +3757,20 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     if (sample.level) state.workout.levelsUsed.push(sample.level);
   }
 
+  function holdWorkoutBaselines(w, sample, now) {
+    w.lastTickAt = now;
+    if (sample.distance != null) w.baseDistance = sample.distance - w.distanceM;
+    if (sample.strokes != null) w.baseStrokes = sample.strokes - w.strokes;
+    if (sample.rowerKcal != null) w.baseRowerKcal = sample.rowerKcal - w.rowerKcal;
+    w.baseHrKcal = (sample.hrKcal || 0) - (w.hrKcal || 0);
+  }
+
   function applyWorkoutSample(w, sample) {
     var now = sample.now;
+    if (state.workoutPaused && state.workout && w === state.workout) {
+      holdWorkoutBaselines(w, sample, now);
+      return w;
+    }
     var dt = 0;
     if (w.lastTickAt != null) {
       dt = now - w.lastTickAt;
@@ -3769,10 +3871,21 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     var strokeUp = sample.strokes != null && (state.prevMachineStrokes == null
       ? sample.strokes > 0
       : sample.strokes > state.prevMachineStrokes);
-    var starting = !!sample.demo || distUp || strokeUp || (sample.spm > 0 && !state.workout);
+    var rowerLive = !!(state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected);
+    var movingSignal = distUp || strokeUp || (sample.spm > 0);
+    var starting = movingSignal && (rowerLive || !!sample.demo);
     if (!state.saveDialogOpen) {
       if (state.workout && !!state.workout.demo !== !!sample.demo) parkWorkout();
       if (!state.workout && starting) beginWorkout(sample, now);
+      if (state.workout && state.workoutPaused) {
+        var stroking = (sample.spm != null && sample.spm > 0) || distUp || strokeUp;
+        if (!stroking) state.pauseSawRest = true;
+        else if (state.pauseSawRest) {
+          state.workoutPaused = false;
+          state.pauseSawRest = false;
+          showYtNote("Rowing resumed.");
+        }
+      }
       if (state.workout) {
         applyWorkoutSample(state.workout, sample);
         if (now - state.workout.lastDraftAt >= 5000) {
@@ -3793,13 +3906,57 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     if (snap.movingMs > 0 || snap.distanceM > 0) writeDraftSnapshot(snap);
     else deleteDraft(state.workout.id);
     state.workout = null;
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
     updateEndButton();
     refreshRecoverBanner();
   }
 
+  function startWorkoutNow() {
+    if (state.workout || state.saveDialogOpen) return;
+    var now = Date.now();
+    beginWorkout(readWorkoutSample(now), now);
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
+    renderStats();
+  }
+
+  function toggleWorkoutPause() {
+    if (!state.workout || state.saveDialogOpen) return;
+    state.workoutPaused = !state.workoutPaused;
+    state.pauseSawRest = false;
+    if (state.workout) state.workout.lastTickAt = Date.now();
+    updateEndButton();
+    renderStats();
+  }
+
+  function stopWorkout() {
+    if (!state.workout || state.saveDialogOpen) return;
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
+    openSaveDialog(state.workout, "stop");
+  }
+
   function updateEndButton() {
-    var btn = document.getElementById("btn-end-workout");
-    if (btn) btn.disabled = !state.workout;
+    var start = document.getElementById("btn-start");
+    var pause = document.getElementById("btn-pause");
+    var stop = document.getElementById("btn-stop");
+    var flag = document.getElementById("paused-flag");
+    var active = !!state.workout;
+    var paused = active && !!state.workoutPaused;
+    if (start) {
+      start.hidden = active;
+      start.disabled = !!state.saveDialogOpen;
+    }
+    if (pause) {
+      pause.hidden = !active;
+      pause.textContent = paused ? "Resume" : "Pause";
+      pause.setAttribute("aria-pressed", paused ? "true" : "false");
+    }
+    if (stop) stop.disabled = !active;
+    if (flag) flag.hidden = !paused;
+    var timeLabel = document.querySelector(".stat.time .label");
+    if (timeLabel) timeLabel.textContent = paused ? "PAUSED" : "Time";
   }
 
   function formatWhen(ms) {
@@ -4039,9 +4196,12 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       writeDraftSnapshot(state.pendingSession);
       state.workout = null;
     }
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
     state.saveDialogOpen = true;
     var title = "Save workout";
     if (reason === "disconnect") title = "Save this workout?";
+    if (reason === "end" || reason === "stop") title = "Save this workout to your log?";
     if (reason === "edit") title = "Edit notes";
     if (reason === "recover") title = "Recover workout";
     document.getElementById("save-title").textContent = title;
@@ -4105,6 +4265,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   }
 
   function confirmDiscardWorkout() {
+    if (!window.confirm("Discard this workout?")) return;
     var snap = state.pendingSession;
     if (snap) deleteDraft(snap.id);
     closeSaveDialog();
@@ -5010,13 +5171,8 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   function initLogUi() {
     initProfileUi();
     initCloudUi();
-    var endBtn = document.getElementById("btn-end-workout");
     var logBtn = document.getElementById("btn-log");
     var logView = document.getElementById("log-view");
-    if (endBtn) endBtn.addEventListener("click", function () {
-      if (!state.workout || state.saveDialogOpen) return;
-      openSaveDialog(state.workout, "end");
-    });
     if (logBtn && logView) logBtn.addEventListener("click", function () {
       logView.hidden = false;
       var box = document.getElementById("log-show-demo");
