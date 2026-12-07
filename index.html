@@ -297,7 +297,8 @@ body.has-video #placeholder { display: none; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 #stage[data-layout="bottom"] .stat .value {
   font-size: calc(3.4rem * var(--stat-scale));
@@ -321,7 +322,8 @@ body.has-video #placeholder { display: none; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 #stage[data-layout="corner"] .stat {
   flex-direction: row;
@@ -391,17 +393,23 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   z-index: 6;
   display: flex;
   align-items: stretch;
+  flex-wrap: nowrap;
   gap: 8px;
   padding: 8px;
+  max-width: calc(100% - 3%);
   background: rgba(8, 12, 18, var(--overlay-alpha));
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
   pointer-events: auto;
   user-select: none;
   touch-action: manipulation;
 }
-#level-pad button {
+#level-pad .knob-btn {
   width: clamp(72px, 9vw, 104px);
   min-height: clamp(72px, 9vw, 104px);
   padding: 0;
@@ -410,15 +418,63 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   font-weight: 600;
   line-height: 1;
   border-radius: 14px;
-  background: #1c2533;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   touch-action: manipulation;
 }
-#level-pad button:hover { background: #2a3a52; }
-#level-pad button:active { background: #2e3d54; }
+#level-pad .knob-btn:hover,
+#level-pad .workout-controls button:hover { background: rgba(255, 255, 255, 0.2); }
+#level-pad .knob-btn:active,
+#level-pad .workout-controls button:active { background: rgba(255, 255, 255, 0.28); }
 #level-pad button:disabled {
-  opacity: 0.35;
+  opacity: 0.38;
   cursor: default;
 }
+.workout-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+}
+.workout-controls button {
+  flex: 1;
+  min-width: clamp(96px, 14vw, 136px);
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: clamp(0.95rem, 1.8vw, 1.15rem);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  touch-action: manipulation;
+}
+#paused-flag {
+  position: absolute;
+  left: 50%;
+  bottom: 28%;
+  transform: translateX(-50%);
+  z-index: 6;
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(8, 12, 18, var(--overlay-alpha));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+#paused-flag[hidden] { display: none; }
 .level-readout {
   display: flex;
   flex-direction: column;
@@ -505,12 +561,20 @@ body.controls-hidden #stage[data-layout="split"] #stats {
   #stage[data-layout="bottom"] .stat .value { font-size: calc(2.2rem * var(--stat-scale)); }
   #stage[data-layout="bottom"] .stat.pace .value { font-size: calc(2.7rem * var(--stat-scale)); }
   #stage[data-layout="bottom"] #stats { padding: 0.55rem 1rem; }
-  #level-pad button {
+  #level-pad .knob-btn {
     width: 64px;
     min-height: 64px;
     font-size: 2.2rem;
   }
+  #level-pad { flex-wrap: wrap; }
+  .workout-controls { flex: 1 1 100%; }
+  .workout-controls button { min-height: 48px; min-width: 84px; flex: 1; }
   .level-num { font-size: calc(2.4rem * var(--stat-scale)); }
+}
+@media (max-width: 720px) {
+  #level-pad { flex-wrap: wrap; }
+  .workout-controls { flex: 1 1 100%; }
+  .workout-controls button { flex: 1; min-width: 0; }
 }
 .awake-dot {
   display: inline-block;
@@ -690,7 +754,61 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 #hr-peak-banner[hidden] { display: none; }
 #zone-ranges { flex-basis: 100%; }
+details.cloud-sync {
+  flex-basis: 100%;
+  margin-top: 8px;
+  background: #121821;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px 12px;
+}
+details.cloud-sync summary { cursor: pointer; font-weight: 700; }
+details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
+.cloud-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cloud-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); min-width: 140px; }
+.cloud-grid input[type="text"], .cloud-grid input[type="password"] {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+}
 .recover-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.who-rowing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  flex-basis: 100%;
+  margin-top: 10px;
+}
+.who-rowing label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.who-rowing select, .who-rowing input[type="text"] {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  min-width: 140px;
+}
+.rower-name {
+  flex: 1 0 100%;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: calc(0.8rem * var(--stat-scale) + 0.15rem);
+  color: rgba(255, 255, 255, 0.92);
+}
+#stage[data-layout="corner"] .rower-name,
+#stage[data-layout="split"] .rower-name {
+  text-align: right;
+}
 
   </style>
 </head>
@@ -698,6 +816,17 @@ button:disabled { opacity: 0.45; cursor: default; }
   <header id="controls">
     <div class="controls-top">
       <div class="brand">Rowing Overlay <span>first version · untested on Q1S</span></div>
+      <div class="who-rowing" id="who-rowing-header">
+        <label>Who's rowing
+          <select class="profile-select" aria-label="Who's rowing"></select>
+        </label>
+        <label>Name
+          <input class="profile-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="New name" aria-label="Rower name">
+        </label>
+        <button type="button" data-profile-act="add">Add</button>
+        <button type="button" data-profile-act="rename">Rename</button>
+        <button type="button" data-profile-act="delete">Delete</button>
+      </div>
       <form id="yt-form" action="#">
         <input id="yt-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube or playlist link" aria-label="YouTube link">
         <button class="primary" type="submit">Load video</button>
@@ -709,7 +838,6 @@ button:disabled { opacity: 0.45; cursor: default; }
       <button type="button" id="btn-hr">Connect heart rate</button>
       <button type="button" id="btn-reconnect" class="primary" hidden>Reconnect last devices</button>
       <button type="button" id="btn-demo">Demo mode</button>
-      <button type="button" id="btn-end-workout" disabled>End workout</button>
       <button type="button" id="btn-log">Log</button>
       <div class="seg" role="group" aria-label="Layout">
         <button type="button" data-layout="bottom" aria-pressed="true">Overlay bar</button>
@@ -736,7 +864,18 @@ button:disabled { opacity: 0.45; cursor: default; }
       <button type="button" id="btn-forget-devices">Forget saved devices</button>
     </div>
     <div class="actions profile-actions">
-      <span class="field-note">For HR kcal</span>
+      <div class="who-rowing" id="who-rowing-settings">
+        <label>Who's rowing
+          <select class="profile-select" aria-label="Who's rowing"></select>
+        </label>
+        <label>Name
+          <input class="profile-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="New name" aria-label="Rower name">
+        </label>
+        <button type="button" data-profile-act="add">Add</button>
+        <button type="button" data-profile-act="rename">Rename</button>
+        <button type="button" data-profile-act="delete">Delete</button>
+      </div>
+      <span class="field-note">For HR kcal. Each rower keeps their own age, weight, heart-rate zones, knob, and log.</span>
       <label class="size-wrap">Age
         <input id="profile-age" type="number" inputmode="numeric" min="15" max="100" step="1" value="70" aria-label="Age in years">
       </label>
@@ -755,24 +894,58 @@ button:disabled { opacity: 0.45; cursor: default; }
         <input id="hr-max" type="number" inputmode="numeric" min="120" max="220" step="1" value="165" aria-label="Maximum heart rate">
       </label>
       <span id="zone-ranges" class="field-note"></span>
+      <details class="cloud-sync" id="cloud-sync">
+        <summary>Cloud sync (GitHub)</summary>
+        <p class="field-note">Optional, and stored per rower. Workouts go to a private repo, never to the public rowing-overlay repo. The token stays on this device. Roy starts with milesboy/rowing-log. A new rower starts blank, and can use their own repo or share a repo under their own profiles/&lt;name&gt;/ folder.</p>
+        <ol class="field-note">
+          <li>Create the private repo <strong>rowing-log</strong> with a README.</li>
+          <li>Create a fine-grained token with repository access set to only <strong>rowing-log</strong>, and Contents set to <strong>Read and write</strong>.</li>
+          <li>Paste the token on each device.</li>
+        </ol>
+        <div class="cloud-grid">
+          <label>Owner
+            <input id="gh-owner" type="text" value="milesboy" autocomplete="off" spellcheck="false" aria-label="GitHub owner">
+          </label>
+          <label>Repo
+            <input id="gh-repo" type="text" value="rowing-log" autocomplete="off" spellcheck="false" aria-label="GitHub repo">
+          </label>
+          <label>Branch
+            <input id="gh-branch" type="text" value="main" autocomplete="off" spellcheck="false" aria-label="GitHub branch">
+          </label>
+          <label>Token
+            <input id="gh-token" type="password" value="" autocomplete="off" spellcheck="false" placeholder="Fine-grained token" aria-label="GitHub token">
+          </label>
+        </div>
+        <div class="save-actions">
+          <button type="button" id="gh-test">Test connection</button>
+          <button type="button" id="gh-sync">Sync now</button>
+          <span id="gh-status" class="field-note">Sync off</span>
+        </div>
+      </details>
     </div>
     <p id="status">Starting…</p>
     <p id="error" hidden></p>
-    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. End workout saves the session to Log on this phone. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones. Changing them recalculates every saved session. Auto-connect last devices is on by default. Fully automatic reconnect needs Chrome to remember Bluetooth devices. If you see Reconnect last devices, one tap reconnects when that permission is already saved, and otherwise opens the chooser for heart rate, then the rower. Optional: in chrome://flags, enable “Use the new permissions backend for Web Bluetooth”, connect once, and later visits can connect with no tap.</p>
+    <p id="hint" class="hint">The +/− pad on the video is the Q1S knob level (1–16). It stays up when controls are hidden, and the last level is saved on this phone. The pounds are an estimate, not a Merach spec. HR kcal is a Keytel 2005 estimate from heart rate, age, weight, and sex, shown next to the rower’s own kcal (the study sample was ages 18–45). Connect heart rate first, then the rower. Close the Merach app and Kinomap before connecting — the Q1S allows only one Bluetooth connection at a time. On Android, turn Bluetooth and Location on, and use Chrome. Start Valt Relay on the Galaxy Watch 7 before Connect heart rate, or use a Bluetooth chest strap. Live data from the rower has not been tested on a Merach Q1S yet; use Demo mode to try the layout first. Shortcuts: H hide controls, F fullscreen, D demo, 1–3 layouts, + and − change the knob, S start or stop, P or Space pause. Keep screen awake is on by default so the phone does not sleep mid-row and Smart View stays up. A Screen awake mark shows while the lock is held. Start, Pause, and Stop sit beside the knob and stay up when the header is hidden. Stop asks before the workout is saved to the log. Export JSON if you want a backup. Rest HR 60 and max HR 165 set the heart-rate zones. Changing them recalculates every saved session. Auto-connect last devices is on by default. Fully automatic reconnect needs Chrome to remember Bluetooth devices. If you see Reconnect last devices, one tap reconnects when that permission is already saved, and otherwise opens the chooser for heart rate, then the rower. Optional: in chrome://flags, enable “Use the new permissions backend for Web Bluetooth”, connect once, and later visits can connect with no tap. Cloud sync is optional and writes workouts only to a private repo you name, never to this public site. Who's rowing picks the person for this phone. The first profile is Roy, and you can rename it. Each person has their own log and sync folder.</p>
   </header>
   <button type="button" id="btn-show">Show controls</button>
   <div id="awake-float" hidden><span class="awake-dot"></span> Screen awake</div>
   <main id="stage" data-layout="bottom">
     <div id="video-wrap">
-      <div id="level-pad" aria-label="Q1S resistance knob">
-        <button type="button" id="level-down" aria-label="Lower knob level">−</button>
+      <div id="level-pad" aria-label="Q1S resistance knob and workout">
+        <button type="button" class="knob-btn" id="level-down" aria-label="Lower knob level">−</button>
         <div class="level-readout">
           <div class="level-kicker">Knob</div>
           <div class="level-num" id="v-level">8</div>
           <div class="level-lbs" id="v-lbs" title="Estimated handle resistance. Merach does not publish pounds for each knob level."><span class="est">EST</span> 12 lb</div>
         </div>
-        <button type="button" id="level-up" aria-label="Raise knob level">+</button>
+        <button type="button" class="knob-btn" id="level-up" aria-label="Raise knob level">+</button>
+        <div class="workout-controls">
+          <button type="button" id="btn-start">Start</button>
+          <button type="button" id="btn-pause" hidden>Pause</button>
+          <button type="button" id="btn-stop" disabled>Stop</button>
+        </div>
       </div>
+      <p id="paused-flag" hidden>PAUSED</p>
       <p id="yt-note" hidden aria-live="polite"></p>
       <div id="yt-player"></div>
       <div id="placeholder">
@@ -781,6 +954,7 @@ button:disabled { opacity: 0.45; cursor: default; }
       </div>
     </div>
     <aside id="stats" aria-live="polite">
+      <div id="rower-name" class="rower-name">Roy</div>
       <div class="stat pace">
         <div class="value" id="v-pace">–:––</div>
         <div class="label">/500m</div>
@@ -822,7 +996,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   <div id="hr-peak-banner" hidden></div>
   <section id="log-view" hidden aria-label="Workout log">
     <div class="log-bar">
-      <h2>Workout log</h2>
+      <h2>Workout log · <span id="log-who">Roy</span></h2>
       <button type="button" id="log-close">Close</button>
     </div>
     <div class="log-tools">
@@ -1202,6 +1376,10 @@ button:disabled { opacity: 0.45; cursor: default; }
     hrMax: 165,
     showDemoSessions: false,
     dismissedHrPeak: 0,
+    settingsUpdatedAt: 0,
+    cloudError: "",
+    cloudSyncedOnce: false,
+    cloudFlushing: false,
     autoConnect: true,
     lastHr: { id: "", name: "" },
     lastRower: { id: "", name: "" },
@@ -1215,6 +1393,8 @@ button:disabled { opacity: 0.45; cursor: default; }
     reconnectJob: { hr: 0, rower: 0 },
     reconnectWatch: { hr: null, rower: null },
     workout: null,
+    workoutPaused: false,
+    pauseSawRest: false,
     saveDialogOpen: false,
     pendingSession: null,
     pendingMode: "save",
@@ -1330,22 +1510,304 @@ button:disabled { opacity: 0.45; cursor: default; }
         JSON.stringify({
           layout: state.layout,
           fontScale: state.fontScale,
-          ytUrl: els.ytUrl.value,
-          knobLevel: state.knobLevel,
-          sex: state.sex,
-          age: state.age,
-          weightLb: state.weightLb,
+          ytUrl: els.ytUrl ? els.ytUrl.value : "",
           keepAwake: state.keepAwake,
-          hrRest: state.hrRest,
-          hrMax: state.hrMax,
           showDemoSessions: state.showDemoSessions,
-          dismissedHrPeak: state.dismissedHrPeak || 0,
           autoConnect: state.autoConnect !== false,
           lastHr: state.lastHr || { id: "", name: "" },
           lastRower: state.lastRower || { id: "", name: "" },
         })
       );
     } catch (e) { /* ignore quota */ }
+    if (!state.profileIndex) ensureProfiles();
+    saveActiveProfileFields();
+  }
+
+  var PROFILES_KEY = "rowing-overlay-profiles";
+
+  function profileFieldsKey(id) { return "rowing-overlay-profile:" + id; }
+  function logKey(id) { return "rowing-overlay-log:" + id; }
+  function draftKey(id) { return "rowing-overlay-drafts:" + id; }
+  function githubKey(id) { return "rowing-overlay-github:" + id; }
+  function queueKey(id) { return "rowing-overlay-sync-queue:" + id; }
+
+  function defaultProfileFields() {
+    return {
+      sex: "male",
+      age: 70,
+      weightLb: 257,
+      hrRest: 60,
+      hrMax: 165,
+      knobLevel: 8,
+      settingsUpdatedAt: 0,
+      dismissedHrPeak: 0,
+    };
+  }
+
+  function activeProfile() {
+    var index = state.profileIndex;
+    if (!index || !index.profiles || !index.profiles.length) return null;
+    var id = index.activeId;
+    for (var i = 0; i < index.profiles.length; i++) {
+      if (index.profiles[i].id === id) return index.profiles[i];
+    }
+    return index.profiles[0];
+  }
+
+  function activeProfileId() {
+    var profile = activeProfile();
+    return profile ? profile.id : "roy";
+  }
+
+  function activeProfileName() {
+    var profile = activeProfile();
+    return profile && profile.name ? profile.name : "Roy";
+  }
+
+  function profileSlug() {
+    var profile = activeProfile();
+    var slug = profile && profile.slug ? String(profile.slug) : "roy";
+    slug = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    return slug || "roy";
+  }
+
+  function saveProfileIndex(index) {
+    state.profileIndex = index;
+    try { localStorage.setItem(PROFILES_KEY, JSON.stringify(index)); } catch (e) { /* ignore quota */ }
+  }
+
+  function moveStore(fromKey, toKey) {
+    var raw = null;
+    try { raw = localStorage.getItem(fromKey); } catch (e) { raw = null; }
+    if (raw == null) return;
+    try {
+      if (localStorage.getItem(toKey) == null) localStorage.setItem(toKey, raw);
+      localStorage.removeItem(fromKey);
+    } catch (e) { /* ignore quota */ }
+  }
+
+  function profileSlugFromName(name, profiles) {
+    var base = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    if (!base) base = "rower";
+    var used = {};
+    (profiles || []).forEach(function (p) { if (p && p.slug) used[p.slug] = true; });
+    var slug = base;
+    var n = 2;
+    while (used[slug]) {
+      slug = (base + "-" + n).slice(0, 48);
+      n += 1;
+    }
+    return slug;
+  }
+
+  function ensureProfiles() {
+    var index = loadJsonStore(PROFILES_KEY, null);
+    if (!index || !Array.isArray(index.profiles) || !index.profiles.length) {
+      var prefs = loadPrefs();
+      var roy = { id: "roy", name: "Roy", slug: "roy" };
+      var fields = defaultProfileFields();
+      if (prefs.sex) fields.sex = prefs.sex === "female" ? "female" : "male";
+      if (prefs.age != null) fields.age = prefs.age;
+      if (prefs.weightLb != null) fields.weightLb = prefs.weightLb;
+      if (prefs.hrRest != null) fields.hrRest = prefs.hrRest;
+      if (prefs.hrMax != null) fields.hrMax = prefs.hrMax;
+      if (prefs.knobLevel != null) fields.knobLevel = prefs.knobLevel;
+      if (prefs.settingsUpdatedAt) fields.settingsUpdatedAt = prefs.settingsUpdatedAt;
+      if (prefs.dismissedHrPeak) fields.dismissedHrPeak = prefs.dismissedHrPeak;
+      try { localStorage.setItem(profileFieldsKey(roy.id), JSON.stringify(fields)); } catch (e) { /* ignore quota */ }
+      moveStore("rowing-overlay-log", logKey(roy.id));
+      moveStore("rowing-overlay-drafts", draftKey(roy.id));
+      moveStore("rowing-overlay-github", githubKey(roy.id));
+      moveStore("rowing-overlay-sync-queue", queueKey(roy.id));
+      index = { activeId: roy.id, profiles: [roy] };
+      try { localStorage.setItem(PROFILES_KEY, JSON.stringify(index)); } catch (e) { /* ignore quota */ }
+    }
+    state.profileIndex = index;
+    if (!activeProfile() && index.profiles[0]) {
+      index.activeId = index.profiles[0].id;
+      saveProfileIndex(index);
+    }
+  }
+
+  function saveActiveProfileFields() {
+    if (!state.profileIndex) return;
+    var fields = {
+      sex: state.sex,
+      age: state.age,
+      weightLb: state.weightLb,
+      hrRest: state.hrRest,
+      hrMax: state.hrMax,
+      knobLevel: state.knobLevel,
+      settingsUpdatedAt: state.settingsUpdatedAt || 0,
+      dismissedHrPeak: state.dismissedHrPeak || 0,
+    };
+    try { localStorage.setItem(profileFieldsKey(activeProfileId()), JSON.stringify(fields)); } catch (e) { /* ignore quota */ }
+  }
+
+  function renderProfileChrome() {
+    var name = activeProfileName();
+    var chip = document.getElementById("rower-name");
+    if (chip) chip.textContent = name;
+    var logWho = document.getElementById("log-who");
+    if (logWho) logWho.textContent = name;
+    var profiles = (state.profileIndex && state.profileIndex.profiles) || [];
+    var id = activeProfileId();
+    document.querySelectorAll(".profile-select").forEach(function (sel) {
+      var html = "";
+      profiles.forEach(function (p) {
+        html += "<option value='" + escapeHtml(p.id) + "'" + (p.id === id ? " selected" : "") + ">" + escapeHtml(p.name) + "</option>";
+      });
+      sel.innerHTML = html;
+    });
+  }
+
+  function applyActiveProfile() {
+    var raw = loadJsonStore(profileFieldsKey(activeProfileId()), null) || defaultProfileFields();
+    state.sex = clampSex(raw.sex);
+    state.age = clampAge(raw.age);
+    state.weightLb = clampWeightLb(raw.weightLb);
+    state.hrRest = clampHrRest(raw.hrRest);
+    state.hrMax = clampHrMax(raw.hrMax);
+    if (state.hrMax <= state.hrRest) state.hrMax = clampHrMax(state.hrRest + 20);
+    state.knobLevel = clampLevel(raw.knobLevel);
+    state.settingsUpdatedAt = num(raw.settingsUpdatedAt);
+    state.dismissedHrPeak = num(raw.dismissedHrPeak);
+    if (els.age) els.age.value = String(state.age);
+    if (els.weight) els.weight.value = String(state.weightLb);
+    var restEl = document.getElementById("hr-rest");
+    var maxEl = document.getElementById("hr-max");
+    if (restEl) restEl.value = String(state.hrRest);
+    if (maxEl) maxEl.value = String(state.hrMax);
+    document.querySelectorAll(".seg button[data-sex]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-sex") === state.sex ? "true" : "false");
+    });
+    renderProfileChrome();
+  }
+
+  function profileBusy() {
+    return !!(state.workout || state.saveDialogOpen);
+  }
+
+  function refreshAfterProfileChange() {
+    state.levelTrail = [state.knobLevel];
+    renderLevel();
+    refreshZoneRanges();
+    refreshRecoverBanner();
+    considerPeakPrompt();
+    renderStats();
+    refreshStatus();
+    renderProfileChrome();
+    var logEl = document.getElementById("log-view");
+    if (logEl && !logEl.hidden) renderLog();
+  }
+
+  function switchProfile(id) {
+    if (!id || id === activeProfileId()) {
+      renderProfileChrome();
+      return;
+    }
+    if (profileBusy()) {
+      showYtNote("End or discard this session before switching rowers.");
+      renderProfileChrome();
+      return;
+    }
+    if (typeof readCloudForm === "function") readCloudForm();
+    savePrefs();
+    if (typeof saveCloudQueue === "function") saveCloudQueue();
+    state.profileIndex.activeId = id;
+    saveProfileIndex(state.profileIndex);
+    applyActiveProfile();
+    if (typeof loadCloudConfig === "function") loadCloudConfig();
+    refreshAfterProfileChange();
+    if (typeof syncNow === "function") syncNow();
+  }
+
+  function profileNameFromButton(btn) {
+    var wrap = btn && btn.closest ? btn.closest(".who-rowing") : null;
+    var input = wrap ? wrap.querySelector(".profile-name") : null;
+    if (!input) return "";
+    var name = String(input.value || "").trim().slice(0, 40);
+    input.value = "";
+    return name;
+  }
+
+  function addProfile(name) {
+    if (profileBusy()) {
+      showYtNote("End or discard this session before switching rowers.");
+      return;
+    }
+    name = String(name || "").trim().slice(0, 40);
+    if (!name) {
+      showYtNote("Type a name, then Add.");
+      return;
+    }
+    var id = "p-" + Math.random().toString(36).slice(2, 10);
+    var slug = profileSlugFromName(name, state.profileIndex.profiles);
+    state.profileIndex.profiles.push({ id: id, name: name, slug: slug });
+    try { localStorage.setItem(profileFieldsKey(id), JSON.stringify(defaultProfileFields())); } catch (e) { /* ignore quota */ }
+    saveProfileIndex(state.profileIndex);
+    switchProfile(id);
+  }
+
+  function renameProfile(name) {
+    var current = activeProfile();
+    if (!current) return;
+    name = String(name || "").trim().slice(0, 40);
+    if (!name) {
+      showYtNote("Type the new name, then Rename.");
+      return;
+    }
+    current.name = name;
+    saveProfileIndex(state.profileIndex);
+    renderProfileChrome();
+    renderStats();
+    var logEl = document.getElementById("log-view");
+    if (logEl && !logEl.hidden) renderLog();
+  }
+
+  function deleteProfile() {
+    var profiles = state.profileIndex && state.profileIndex.profiles;
+    if (!profiles || profiles.length <= 1) {
+      showYtNote("Keep at least one rower. Rename this profile instead.");
+      return;
+    }
+    if (profileBusy()) {
+      showYtNote("End or discard this session before switching rowers.");
+      return;
+    }
+    var current = activeProfile();
+    if (!window.confirm("Remove " + current.name + " from this device? Workouts already in the private repo stay there.")) return;
+    var id = current.id;
+    state.profileIndex.profiles = profiles.filter(function (p) { return p.id !== id; });
+    state.profileIndex.activeId = state.profileIndex.profiles[0].id;
+    saveProfileIndex(state.profileIndex);
+    try {
+      localStorage.removeItem(profileFieldsKey(id));
+      localStorage.removeItem(logKey(id));
+      localStorage.removeItem(draftKey(id));
+      localStorage.removeItem(githubKey(id));
+      localStorage.removeItem(queueKey(id));
+    } catch (e) { /* ignore */ }
+    applyActiveProfile();
+    if (typeof loadCloudConfig === "function") loadCloudConfig();
+    refreshAfterProfileChange();
+    if (typeof syncNow === "function") syncNow();
+  }
+
+  function initProfileUi() {
+    ensureProfiles();
+    renderProfileChrome();
+    document.querySelectorAll(".profile-select").forEach(function (sel) {
+      sel.addEventListener("change", function () { switchProfile(sel.value); });
+    });
+    document.querySelectorAll("[data-profile-act]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var act = btn.getAttribute("data-profile-act");
+        if (act === "add") addProfile(profileNameFromButton(btn));
+        else if (act === "rename") renameProfile(profileNameFromButton(btn));
+        else if (act === "delete") deleteProfile();
+      });
+    });
   }
 
   function setError(message) {
@@ -1381,6 +1843,9 @@ button:disabled { opacity: 0.45; cursor: default; }
       parts.push("Heart rate: not connected.");
     }
     if (state.reconnectStatus) parts.push("<strong>" + escapeHtml(state.reconnectStatus) + "</strong>");
+    if (typeof cloudToken === "function" && cloudToken()) {
+      parts.push("Cloud: <strong>" + escapeHtml(cloudStatusLabel()) + "</strong>");
+    }
     if (!window.isSecureContext) {
       parts.push("Web Bluetooth needs HTTPS or localhost.");
     } else if (!("bluetooth" in navigator)) {
@@ -1762,14 +2227,17 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
 
   function renderStats() {
-    accumulateHrCalories(Date.now());
-    observeWorkout(Date.now());
+    var now = Date.now();
+    if (state.workout && state.workoutPaused) state.hrKcalLastAt = now;
+    else accumulateHrCalories(now);
+    observeWorkout(now);
     const s = currentStats();
     statEls.pace.textContent = formatPace(s.pace);
     statEls.spm.textContent = formatSpm(s.spm);
     statEls.watts.textContent = formatWatts(s.watts);
     statEls.distance.textContent = formatDistance(s.distance);
-    statEls.time.textContent = formatTime(s.time);
+    if (state.workout) statEls.time.textContent = formatTime(Math.round(state.workout.movingMs / 1000));
+    else statEls.time.textContent = formatTime(s.time);
     statEls.cal.textContent = formatCal(s.cal);
     statEls.calSource.textContent = state.demo ? "rower · demo" : "rower";
     var hasHr = s.hr != null && isFinite(s.hr) && s.hr > 0;
@@ -1790,6 +2258,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     var lb = resistanceLbWhole(state.knobLevel);
     var lines = [
       "Rowing Overlay",
+      "Rower: " + activeProfileName(),
       "Knob level: " + state.knobLevel + " of 16",
       "Estimated resistance: " + lb + " lb (estimate, not a Merach spec)",
     ];
@@ -2853,6 +3322,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   levelPad.addEventListener("mousemove", function (e) {
     e.stopPropagation();
   });
+  var startBtn = document.getElementById("btn-start");
+  var pauseBtn = document.getElementById("btn-pause");
+  var stopBtn = document.getElementById("btn-stop");
+  if (startBtn) startBtn.addEventListener("click", startWorkoutNow);
+  if (pauseBtn) pauseBtn.addEventListener("click", toggleWorkoutPause);
+  if (stopBtn) stopBtn.addEventListener("click", stopWorkout);
+  updateEndButton();
 
   function rememberProfileIfValid() {
     var age = Number(els.age.value);
@@ -2876,7 +3352,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     state.weightLb = clampWeightLb(els.weight.value);
     els.age.value = String(state.age);
     els.weight.value = String(state.weightLb);
-    savePrefs();
+    markSettingsChanged();
     renderStats();
   }
   els.age.addEventListener("input", rememberProfileIfValid);
@@ -2920,7 +3396,7 @@ button:disabled { opacity: 0.45; cursor: default; }
       document.querySelectorAll(".seg button[data-sex]").forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
-      savePrefs();
+      markSettingsChanged();
       renderStats();
     });
   });
@@ -2942,7 +3418,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   }, 1000);
 
   document.addEventListener("keydown", function (e) {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
     if (e.key === "h" || e.key === "H") setControlsHidden(!document.body.classList.contains("controls-hidden"));
     if (e.key === "f" || e.key === "F") toggleFullscreen();
     if (e.key === "d" || e.key === "D") {
@@ -2954,6 +3430,15 @@ button:disabled { opacity: 0.45; cursor: default; }
     if (e.key === "3") setLayout("split");
     if (e.key === "+" || e.key === "=") setKnobLevel(state.knobLevel + 1);
     if (e.key === "-" || e.key === "_") setKnobLevel(state.knobLevel - 1);
+    if ((e.key === "s" || e.key === "S") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (state.workout) stopWorkout();
+      else startWorkoutNow();
+    }
+    if ((e.key === "p" || e.key === "P" || e.key === " ") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === " " && e.target && e.target.closest && e.target.closest("button, a, select")) return;
+      if (e.key === " ") e.preventDefault();
+      if (state.workout) toggleWorkoutPause();
+    }
     if (e.key === "Escape") {
       var logEl = document.getElementById("log-view");
       if (logEl && !logEl.hidden) {
@@ -2975,32 +3460,18 @@ button:disabled { opacity: 0.45; cursor: default; }
   });
 
   const prefs = loadPrefs();
-  if (prefs.knobLevel != null) state.knobLevel = clampLevel(prefs.knobLevel);
-  state.levelTrail = [state.knobLevel];
-  if (prefs.sex) state.sex = clampSex(prefs.sex);
-  if (prefs.age != null) state.age = clampAge(prefs.age);
-  if (prefs.weightLb != null) state.weightLb = clampWeightLb(prefs.weightLb);
+  ensureProfiles();
   if (prefs.keepAwake === false) state.keepAwake = false;
-  if (prefs.hrRest != null) state.hrRest = clampHrRest(prefs.hrRest);
-  if (prefs.hrMax != null) state.hrMax = clampHrMax(prefs.hrMax);
   if (prefs.showDemoSessions === true) state.showDemoSessions = true;
-  if (prefs.dismissedHrPeak != null) state.dismissedHrPeak = num(prefs.dismissedHrPeak);
   if (prefs.autoConnect === false) state.autoConnect = false;
   if (prefs.lastHr && prefs.lastHr.id) state.lastHr = { id: String(prefs.lastHr.id), name: String(prefs.lastHr.name || "") };
   if (prefs.lastRower && prefs.lastRower.id) state.lastRower = { id: String(prefs.lastRower.id), name: String(prefs.lastRower.name || "") };
   if (els.autoConnect) els.autoConnect.checked = state.autoConnect !== false;
   els.keepAwake.checked = !!state.keepAwake;
-  var hrRestInput = document.getElementById("hr-rest");
-  var hrMaxInput = document.getElementById("hr-max");
   var showDemoInput = document.getElementById("log-show-demo");
-  if (hrRestInput) hrRestInput.value = String(state.hrRest);
-  if (hrMaxInput) hrMaxInput.value = String(state.hrMax);
   if (showDemoInput) showDemoInput.checked = !!state.showDemoSessions;
-  els.age.value = String(state.age);
-  els.weight.value = String(state.weightLb);
-  document.querySelectorAll(".seg button[data-sex]").forEach(function (b) {
-    b.setAttribute("aria-pressed", b.getAttribute("data-sex") === state.sex ? "true" : "false");
-  });
+  applyActiveProfile();
+  state.levelTrail = [state.knobLevel];
   renderLevel();
   if (prefs.layout) setLayout(prefs.layout);
   else setLayout("bottom");
@@ -3020,8 +3491,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
 
 
-  var LOG_KEY = "rowing-overlay-log";
-  var DRAFT_KEY = "rowing-overlay-drafts";
+  function logStorageKey() { return logKey(activeProfileId()); }
+  function draftStorageKey() { return draftKey(activeProfileId()); }
 
   function newSessionId() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -3172,7 +3643,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
 
   function loadLog() {
-    var list = loadJsonStore(LOG_KEY, []);
+    var list = loadJsonStore(logStorageKey(), []);
     return Array.isArray(list) ? list : [];
   }
 
@@ -3180,7 +3651,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     try {
       list.sort(function (a, b) { return b.startedAt - a.startedAt; });
       if (list.length > 500) list.length = 500;
-      localStorage.setItem(LOG_KEY, JSON.stringify(list));
+      localStorage.setItem(logStorageKey(), JSON.stringify(list));
       return true;
     } catch (e) {
       return false;
@@ -3188,13 +3659,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
 
   function loadDrafts() {
-    var list = loadJsonStore(DRAFT_KEY, []);
+    var list = loadJsonStore(draftStorageKey(), []);
     return Array.isArray(list) ? list : [];
   }
 
   function saveDrafts(list) {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(list.slice(0, 5)));
+      localStorage.setItem(draftStorageKey(), JSON.stringify(list.slice(0, 5)));
       return true;
     } catch (e) {
       return false;
@@ -3286,8 +3757,20 @@ button:disabled { opacity: 0.45; cursor: default; }
     if (sample.level) state.workout.levelsUsed.push(sample.level);
   }
 
+  function holdWorkoutBaselines(w, sample, now) {
+    w.lastTickAt = now;
+    if (sample.distance != null) w.baseDistance = sample.distance - w.distanceM;
+    if (sample.strokes != null) w.baseStrokes = sample.strokes - w.strokes;
+    if (sample.rowerKcal != null) w.baseRowerKcal = sample.rowerKcal - w.rowerKcal;
+    w.baseHrKcal = (sample.hrKcal || 0) - (w.hrKcal || 0);
+  }
+
   function applyWorkoutSample(w, sample) {
     var now = sample.now;
+    if (state.workoutPaused && state.workout && w === state.workout) {
+      holdWorkoutBaselines(w, sample, now);
+      return w;
+    }
     var dt = 0;
     if (w.lastTickAt != null) {
       dt = now - w.lastTickAt;
@@ -3388,10 +3871,21 @@ button:disabled { opacity: 0.45; cursor: default; }
     var strokeUp = sample.strokes != null && (state.prevMachineStrokes == null
       ? sample.strokes > 0
       : sample.strokes > state.prevMachineStrokes);
-    var starting = !!sample.demo || distUp || strokeUp || (sample.spm > 0 && !state.workout);
+    var rowerLive = !!(state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected);
+    var movingSignal = distUp || strokeUp || (sample.spm > 0);
+    var starting = movingSignal && (rowerLive || !!sample.demo);
     if (!state.saveDialogOpen) {
       if (state.workout && !!state.workout.demo !== !!sample.demo) parkWorkout();
       if (!state.workout && starting) beginWorkout(sample, now);
+      if (state.workout && state.workoutPaused) {
+        var stroking = (sample.spm != null && sample.spm > 0) || distUp || strokeUp;
+        if (!stroking) state.pauseSawRest = true;
+        else if (state.pauseSawRest) {
+          state.workoutPaused = false;
+          state.pauseSawRest = false;
+          showYtNote("Rowing resumed.");
+        }
+      }
       if (state.workout) {
         applyWorkoutSample(state.workout, sample);
         if (now - state.workout.lastDraftAt >= 5000) {
@@ -3412,13 +3906,57 @@ button:disabled { opacity: 0.45; cursor: default; }
     if (snap.movingMs > 0 || snap.distanceM > 0) writeDraftSnapshot(snap);
     else deleteDraft(state.workout.id);
     state.workout = null;
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
     updateEndButton();
     refreshRecoverBanner();
   }
 
+  function startWorkoutNow() {
+    if (state.workout || state.saveDialogOpen) return;
+    var now = Date.now();
+    beginWorkout(readWorkoutSample(now), now);
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
+    renderStats();
+  }
+
+  function toggleWorkoutPause() {
+    if (!state.workout || state.saveDialogOpen) return;
+    state.workoutPaused = !state.workoutPaused;
+    state.pauseSawRest = false;
+    if (state.workout) state.workout.lastTickAt = Date.now();
+    updateEndButton();
+    renderStats();
+  }
+
+  function stopWorkout() {
+    if (!state.workout || state.saveDialogOpen) return;
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
+    openSaveDialog(state.workout, "stop");
+  }
+
   function updateEndButton() {
-    var btn = document.getElementById("btn-end-workout");
-    if (btn) btn.disabled = !state.workout;
+    var start = document.getElementById("btn-start");
+    var pause = document.getElementById("btn-pause");
+    var stop = document.getElementById("btn-stop");
+    var flag = document.getElementById("paused-flag");
+    var active = !!state.workout;
+    var paused = active && !!state.workoutPaused;
+    if (start) {
+      start.hidden = active;
+      start.disabled = !!state.saveDialogOpen;
+    }
+    if (pause) {
+      pause.hidden = !active;
+      pause.textContent = paused ? "Resume" : "Pause";
+      pause.setAttribute("aria-pressed", paused ? "true" : "false");
+    }
+    if (stop) stop.disabled = !active;
+    if (flag) flag.hidden = !paused;
+    var timeLabel = document.querySelector(".stat.time .label");
+    if (timeLabel) timeLabel.textContent = paused ? "PAUSED" : "Time";
   }
 
   function formatWhen(ms) {
@@ -3475,7 +4013,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     if (maxEl) maxEl.value = String(state.hrMax);
     if (restEl) restEl.value = String(state.hrRest);
     state.dismissedHrPeak = 0;
-    savePrefs();
+    markSettingsChanged();
     refreshZoneRanges();
     considerPeakPrompt();
     var logEl = document.getElementById("log-view");
@@ -3525,7 +4063,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
   function sessionSummaryText(s) {
     var levelText = s.avgLevel != null ? String(Math.round(s.avgLevel * 10) / 10) : "––";
-    var lines = ["Rowing Overlay"];
+    var lines = ["Rowing Overlay", "Rower: " + (s.rowerName || activeProfileName())];
     if (s.demo) lines.push("Demo session");
     lines.push("Started: " + formatWhen(s.startedAt));
     lines.push("Knob level: " + levelText + " of 16");
@@ -3580,6 +4118,8 @@ button:disabled { opacity: 0.45; cursor: default; }
       avgLevel: numOrNull(s.avgLevel),
       estLb: numOrNull(s.estLb),
       levelsUsed: levels,
+      remotePath: typeof s.remotePath === "string" ? s.remotePath.slice(0, 240) : "",
+      rowerName: String(s.rowerName || activeProfileName()).slice(0, 40),
       notes: String(s.notes || "").slice(0, 500),
       footPain: pain,
       profile: s.profile && typeof s.profile === "object" ? {
@@ -3656,9 +4196,12 @@ button:disabled { opacity: 0.45; cursor: default; }
       writeDraftSnapshot(state.pendingSession);
       state.workout = null;
     }
+    state.workoutPaused = false;
+    state.pauseSawRest = false;
     state.saveDialogOpen = true;
     var title = "Save workout";
     if (reason === "disconnect") title = "Save this workout?";
+    if (reason === "end" || reason === "stop") title = "Save this workout to your log?";
     if (reason === "edit") title = "Edit notes";
     if (reason === "recover") title = "Recover workout";
     document.getElementById("save-title").textContent = title;
@@ -3714,12 +4257,15 @@ button:disabled { opacity: 0.45; cursor: default; }
       return;
     }
     deleteDraft(clean.id);
+    queueSessionPush(clean);
+    flushCloudQueue();
     closeSaveDialog();
     considerPeakPrompt();
     showYtNote(clean.demo ? "Demo workout saved. Show demo sessions in the log to chart it." : "Workout saved.");
   }
 
   function confirmDiscardWorkout() {
+    if (!window.confirm("Discard this workout?")) return;
     var snap = state.pendingSession;
     if (snap) deleteDraft(snap.id);
     closeSaveDialog();
@@ -3842,6 +4388,7 @@ button:disabled { opacity: 0.45; cursor: default; }
       var out = [];
       shown.forEach(function (s) {
         var y = pick(s);
+        if (y == null || !isFinite(y)) return;
         var p = chartPoint(s, y, fmt(y));
         if (p) out.push(p);
       });
@@ -3935,6 +4482,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     return {
       version: 1,
       exportedAt: new Date().toISOString(),
+      profile: { name: activeProfileName(), slug: profileSlug() },
       hrSettings: { rest: state.hrRest, max: state.hrMax },
       sessions: loadLog(),
     };
@@ -3961,24 +4509,676 @@ button:disabled { opacity: 0.45; cursor: default; }
     var incoming = Array.isArray(data) ? data : (data && data.sessions);
     if (!Array.isArray(incoming)) throw new Error("That file has no sessions list.");
     var list = loadLog();
+    var before = {};
+    list.forEach(function (s) { if (s && s.id) before[s.id] = true; });
     var added = mergeSessions(list, incoming);
     if (!saveLog(list)) throw new Error("Could not store the imported workouts.");
+    list.forEach(function (s) {
+      if (s && s.id && !before[s.id]) queueSessionPush(s);
+    });
     return added;
   }
 
+
+  function cloudStorageKey() { return githubKey(activeProfileId()); }
+  function cloudQueueKey() { return queueKey(activeProfileId()); }
+
+  function githubDefaults(profile) {
+    if (profile && profile.slug === "roy") {
+      return { owner: "milesboy", repo: "rowing-log", branch: "main", token: "" };
+    }
+    return { owner: "", repo: "", branch: "main", token: "" };
+  }
+
+  function cloudToken() {
+    return state.cloud && state.cloud.token ? String(state.cloud.token) : "";
+  }
+
+  function cloudTarget() {
+    var cloud = state.cloud || {};
+    var owner = String(cloud.owner || "").trim();
+    var repo = String(cloud.repo || "").trim();
+    var branch = String(cloud.branch || "").trim() || "main";
+    if (!owner || !repo) return null;
+    if (repo.toLowerCase() === "rowing-overlay") return null;
+    return { owner: owner, repo: repo, branch: branch };
+  }
+
+  function scrubSecret(msg) {
+    return String(msg || "").replace(/github_pat_[A-Za-z0-9_]+/g, "[token]").replace(/ghp_[A-Za-z0-9]+/g, "[token]").slice(0, 180);
+  }
+
+  function loadCloudConfig() {
+    var defaults = githubDefaults(activeProfile());
+    var saved = loadJsonStore(cloudStorageKey(), null);
+    if (saved && typeof saved === "object") {
+      state.cloud = {
+        owner: saved.owner != null ? String(saved.owner) : defaults.owner,
+        repo: saved.repo != null ? String(saved.repo) : defaults.repo,
+        branch: saved.branch ? String(saved.branch) : defaults.branch,
+        token: saved.token ? String(saved.token) : "",
+      };
+    } else {
+      state.cloud = {
+        owner: defaults.owner,
+        repo: defaults.repo,
+        branch: defaults.branch,
+        token: "",
+      };
+    }
+    var q = loadJsonStore(cloudQueueKey(), { items: [], shas: {} });
+    state.cloudQueue = Array.isArray(q.items) ? q.items : [];
+    state.cloudShas = q.shas && typeof q.shas === "object" ? q.shas : {};
+    state.cloudDeleted = q.deleted && typeof q.deleted === "object" ? q.deleted : {};
+    fillCloudForm();
+    updateCloudStatus();
+  }
+
+  function saveCloudConfig() {
+    try {
+      localStorage.setItem(cloudStorageKey(), JSON.stringify({
+        owner: state.cloud.owner,
+        repo: state.cloud.repo,
+        branch: state.cloud.branch,
+        token: state.cloud.token,
+      }));
+    } catch (e) { /* ignore quota */ }
+  }
+
+  function saveCloudQueue() {
+    try {
+      localStorage.setItem(cloudQueueKey(), JSON.stringify({
+        items: state.cloudQueue || [],
+        shas: state.cloudShas || {},
+        deleted: state.cloudDeleted || {},
+      }));
+    } catch (e) { /* ignore quota */ }
+    updateCloudStatus();
+  }
+
+  function fillCloudForm() {
+    var owner = document.getElementById("gh-owner");
+    var repo = document.getElementById("gh-repo");
+    var branch = document.getElementById("gh-branch");
+    var token = document.getElementById("gh-token");
+    if (owner) owner.value = state.cloud.owner;
+    if (repo) repo.value = state.cloud.repo;
+    if (branch) branch.value = state.cloud.branch;
+    if (token) {
+      token.value = "";
+      token.placeholder = state.cloud.token ? "Saved on this device" : "Fine-grained token";
+    }
+  }
+
+  function readCloudForm() {
+    var owner = document.getElementById("gh-owner");
+    var repo = document.getElementById("gh-repo");
+    var branch = document.getElementById("gh-branch");
+    var token = document.getElementById("gh-token");
+    if (!state.cloud) state.cloud = githubDefaults(activeProfile());
+    if (owner) state.cloud.owner = owner.value.trim();
+    if (repo) state.cloud.repo = repo.value.trim();
+    if (branch) state.cloud.branch = branch.value.trim() || "main";
+    if (token && token.value.trim()) {
+      state.cloud.token = token.value.trim();
+      token.value = "";
+      token.placeholder = "Saved on this device";
+    }
+    saveCloudConfig();
+  }
+
+  function cloudStatusLabel() {
+    if (!cloudToken()) return "";
+    if (!cloudTarget()) return "Error";
+    var n = (state.cloudQueue || []).length;
+    if (state.cloudError && n) return "Error · Pending " + n;
+    if (state.cloudError) return "Error";
+    if (n) return "Pending " + n;
+    return "Synced";
+  }
+
+  function updateCloudStatus() {
+    var el = document.getElementById("gh-status");
+    var label = cloudStatusLabel();
+    if (el) el.textContent = label || "Sync off";
+    if (typeof refreshStatus === "function") refreshStatus();
+  }
+
+  function encodeRepoPath(path) {
+    return String(path).split("/").map(encodeURIComponent).join("/");
+  }
+
+  function bytesToBase64(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToString(b64) {
+    var bin = atob(String(b64 || "").replace(/\s/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function settingsRemotePath() {
+    return "profiles/" + profileSlug() + "/settings.json";
+  }
+
+  function sessionRemotePath(session) {
+    if (session && session.remotePath) return session.remotePath;
+    var d = new Date(session.startedAt || Date.now());
+    function pad(n) { return String(n).padStart(2, "0"); }
+    var y = d.getFullYear();
+    var shortId = String(session.id || "session").replace(/[^A-Za-z0-9]/g, "").slice(0, 8) || "session";
+    return "profiles/" + profileSlug() + "/sessions/" + y + "/" + y + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "_" + pad(d.getHours()) + pad(d.getMinutes()) + "_" + shortId + ".json";
+  }
+
+  function githubFetch(url, options) {
+    if (state.githubFetch) return state.githubFetch(url, options);
+    return fetch(url, options);
+  }
+
+  async function gh(method, path, body) {
+    var target = cloudTarget();
+    var token = cloudToken();
+    if (!target || !token) return { ok: false, status: 0, error: "Sync is off." };
+    var headers = {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "rowing-overlay",
+    };
+    if (body) headers["Content-Type"] = "application/json";
+    var res;
+    try {
+      res = await githubFetch("https://api.github.com" + path, {
+        method: method,
+        headers: headers,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      return { ok: false, status: 0, offline: true, error: "Offline. Will retry." };
+    }
+    var text = "";
+    try { text = await res.text(); } catch (e) { text = ""; }
+    var json = null;
+    if (text) {
+      try { json = JSON.parse(text); } catch (e) { json = null; }
+    }
+    var message = scrubSecret((json && json.message) || "");
+    if (res.status === 429 || (res.status === 403 && /rate limit/i.test(message))) {
+      return { ok: false, status: res.status, rateLimited: true, error: "GitHub rate limit. Will retry.", json: json };
+    }
+    return { ok: res.ok, status: res.status, json: json, error: message };
+  }
+
+  function repoPath(suffix) {
+    var t = cloudTarget();
+    return "/repos/" + encodeURIComponent(t.owner) + "/" + encodeURIComponent(t.repo) + suffix;
+  }
+
+  async function getRemoteFile(path) {
+    var t = cloudTarget();
+    var res = await gh("GET", repoPath("/contents/" + encodeRepoPath(path)) + "?ref=" + encodeURIComponent(t.branch));
+    if (res.status === 404) return { ok: true, missing: true };
+    if (!res.ok) return res;
+    var parsed = null;
+    try { parsed = JSON.parse(base64ToString(res.json && res.json.content)); } catch (e) { parsed = null; }
+    if (res.json && res.json.sha) state.cloudShas[path] = res.json.sha;
+    return { ok: true, sha: res.json && res.json.sha, json: parsed };
+  }
+
+  async function putRemoteFile(path, obj, message, sha, allowRetry) {
+    var t = cloudTarget();
+    var body = {
+      message: message,
+      content: bytesToBase64(JSON.stringify(obj)),
+      branch: t.branch,
+    };
+    if (sha) body.sha = sha;
+    var res = await gh("PUT", repoPath("/contents/" + encodeRepoPath(path)), body);
+    if ((res.status === 409 || res.status === 422) && allowRetry) {
+      var again = await getRemoteFile(path);
+      if (again.rateLimited || again.offline) return again;
+      return putRemoteFile(path, obj, message, again.missing ? null : again.sha, false);
+    }
+    if (res.ok && res.json && res.json.content && res.json.content.sha) {
+      state.cloudShas[path] = res.json.content.sha;
+      saveCloudQueue();
+    }
+    return res;
+  }
+
+  function clearDeletedPath(path) {
+    if (!state.cloudDeleted) return;
+    Object.keys(state.cloudDeleted).forEach(function (id) {
+      if (state.cloudDeleted[id] === path) delete state.cloudDeleted[id];
+    });
+  }
+
+  async function deleteRemoteFile(path) {
+    var got = await getRemoteFile(path);
+    if (got.missing) {
+      clearDeletedPath(path);
+      delete state.cloudShas[path];
+      saveCloudQueue();
+      return { ok: true };
+    }
+    if (!got.ok) return got;
+    var t = cloudTarget();
+    var res = await gh("DELETE", repoPath("/contents/" + encodeRepoPath(path)), {
+      message: "Delete workout",
+      sha: got.sha,
+      branch: t.branch,
+    });
+    if (res.status === 409 || res.status === 422) {
+      var again = await getRemoteFile(path);
+      if (again.missing) return { ok: true };
+      if (again.sha) {
+        res = await gh("DELETE", repoPath("/contents/" + encodeRepoPath(path)), {
+          message: "Delete workout",
+          sha: again.sha,
+          branch: t.branch,
+        });
+      }
+    }
+    if (res.ok || res.status === 404) {
+      delete state.cloudShas[path];
+      clearDeletedPath(path);
+      saveCloudQueue();
+    }
+    return res;
+  }
+
+  async function listRemotePaths() {
+    var t = cloudTarget();
+    var res = await gh("GET", repoPath("/git/trees/" + encodeURIComponent(t.branch)) + "?recursive=1");
+    if (res.status === 404 || res.status === 409) return { ok: true, paths: [] };
+    if (!res.ok) return res;
+    var paths = [];
+    var tree = (res.json && res.json.tree) || [];
+    tree.forEach(function (item) {
+      if (item && item.type === "blob" && item.path) paths.push({ path: item.path, sha: item.sha });
+    });
+    return { ok: true, paths: paths };
+  }
+
+  function sessionsInDocument(json) {
+    if (!json) return [];
+    if (Array.isArray(json)) return json;
+    if (json.session && json.session.id) return [json.session];
+    if (json.id && json.startedAt != null) return [json];
+    if (Array.isArray(json.sessions)) return json.sessions;
+    return [];
+  }
+
+  function enqueueCloud(item) {
+    if (!cloudToken() || !cloudTarget() || !item || !item.path) return;
+    if (!state.cloudQueue) state.cloudQueue = [];
+    var hadPut = false;
+    state.cloudQueue.forEach(function (it) {
+      if (it.path === item.path && it.op === "put") hadPut = true;
+    });
+    state.cloudQueue = state.cloudQueue.filter(function (it) { return it.path !== item.path; });
+    if (item.op === "delete" && hadPut && !state.cloudShas[item.path]) {
+      saveCloudQueue();
+      return;
+    }
+    state.cloudQueue.push(item);
+    saveCloudQueue();
+  }
+
+  function queueSessionPush(session) {
+    if (!session || !session.id || !cloudToken() || !cloudTarget()) return;
+    if (state.cloudDeleted && state.cloudDeleted[session.id]) {
+      delete state.cloudDeleted[session.id];
+    }
+    if (!session.remotePath) session.remotePath = sessionRemotePath(session);
+    var list = loadLog();
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === session.id) {
+        list[i].remotePath = session.remotePath;
+        found = true;
+      }
+    }
+    if (found) saveLog(list);
+    enqueueCloud({ op: "put", id: session.id, path: session.remotePath });
+  }
+
+  function queueSessionDelete(session) {
+    if (!session || !cloudToken() || !cloudTarget()) return;
+    var path = session.remotePath || sessionRemotePath(session);
+    if (!state.cloudDeleted) state.cloudDeleted = {};
+    if (session.id) state.cloudDeleted[session.id] = path;
+    enqueueCloud({ op: "delete", id: session.id, path: path });
+  }
+
+  function markSettingsChanged() {
+    state.settingsUpdatedAt = Date.now();
+    savePrefs();
+    if (cloudToken() && cloudTarget()) {
+      enqueueCloud({ op: "settings", path: settingsRemotePath() });
+      flushCloudQueue();
+    }
+  }
+
+  function currentSettingsDoc() {
+    var profile = currentProfile();
+    return {
+      updatedAt: state.settingsUpdatedAt || 0,
+      restHr: state.hrRest,
+      maxHr: state.hrMax,
+      age: profile.age,
+      weightLb: profile.weightLb,
+      sex: profile.sex,
+    };
+  }
+
+  function applySharedSettings(doc) {
+    if (!doc) return;
+    if (doc.restHr != null) state.hrRest = clampHrRest(doc.restHr);
+    if (doc.maxHr != null) state.hrMax = clampHrMax(doc.maxHr);
+    if (state.hrMax <= state.hrRest) state.hrMax = clampHrMax(state.hrRest + 20);
+    if (doc.age != null) state.age = clampAge(doc.age);
+    if (doc.weightLb != null) state.weightLb = clampWeightLb(doc.weightLb);
+    if (doc.sex) state.sex = clampSex(doc.sex);
+    if (els.age) els.age.value = String(state.age);
+    if (els.weight) els.weight.value = String(state.weightLb);
+    var restEl = document.getElementById("hr-rest");
+    var maxEl = document.getElementById("hr-max");
+    if (restEl) restEl.value = String(state.hrRest);
+    if (maxEl) maxEl.value = String(state.hrMax);
+    document.querySelectorAll(".seg button[data-sex]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-sex") === state.sex ? "true" : "false");
+    });
+    refreshZoneRanges();
+  }
+
+  async function pushSettings(attempt) {
+    var doc = currentSettingsDoc();
+    if (!doc.updatedAt) doc.updatedAt = Date.now();
+    var existing = await getRemoteFile(settingsRemotePath());
+    if (existing && (existing.rateLimited || existing.offline)) return existing;
+    if (existing && existing.status && !existing.ok && !existing.missing) return existing;
+    var remoteAt = existing && existing.json ? (Number(existing.json.updatedAt) || 0) : 0;
+    if (remoteAt > (Number(doc.updatedAt) || 0)) {
+      applySharedSettings(existing.json);
+      state.settingsUpdatedAt = remoteAt;
+      savePrefs();
+      return { ok: true };
+    }
+    var sha = existing && !existing.missing ? existing.sha : null;
+    var res = await putRemoteFile(settingsRemotePath(), doc, "Update shared workout settings", sha, false);
+    if ((res.status === 409 || res.status === 422) && (attempt || 0) < 1) return pushSettings((attempt || 0) + 1);
+    return res;
+  }
+
+  async function pushSessionById(id) {
+    var list = loadLog();
+    var session = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) session = list[i];
+    if (!session) return { ok: true };
+    var path = session.remotePath || sessionRemotePath(session);
+    var res = await putRemoteFile(path, session, "Save workout " + String(id).slice(0, 8), state.cloudShas[path] || null, true);
+    return res;
+  }
+
+  function scheduleCloudRetry() {
+    if (state.cloudRetryTimer) return;
+    state.cloudRetryTimer = setTimeout(function () {
+      state.cloudRetryTimer = null;
+      flushCloudQueue();
+    }, 30000);
+  }
+
+  async function flushCloudQueue() {
+    if (state.cloudFlushing) {
+      state.cloudFlushAgain = true;
+      return;
+    }
+    if (!cloudToken() || !cloudTarget()) {
+      updateCloudStatus();
+      return;
+    }
+    state.cloudFlushing = true;
+    updateCloudStatus();
+    try {
+      while (state.cloudQueue && state.cloudQueue.length) {
+        var item = state.cloudQueue[0];
+        var res;
+        if (item.op === "delete") res = await deleteRemoteFile(item.path);
+        else if (item.op === "settings") res = await pushSettings();
+        else res = await pushSessionById(item.id);
+        if (res && (res.rateLimited || res.offline || (res.status && !res.ok && res.status !== 404))) {
+          state.cloudError = res.error || "Sync error. Will retry.";
+          saveCloudQueue();
+          scheduleCloudRetry();
+          break;
+        }
+        state.cloudQueue.shift();
+        state.cloudError = "";
+        state.cloudSyncedOnce = true;
+        saveCloudQueue();
+      }
+    } finally {
+      state.cloudFlushing = false;
+      updateCloudStatus();
+      if (state.cloudFlushAgain) {
+        state.cloudFlushAgain = false;
+        await flushCloudQueue();
+      }
+    }
+  }
+
+  async function pullCloud() {
+    if (!cloudToken() || !cloudTarget()) return false;
+    var tree = await listRemotePaths();
+    if (!tree.ok) {
+      state.cloudError = tree.error || "Could not list the repo.";
+      if (tree.rateLimited || tree.offline) scheduleCloudRetry();
+      updateCloudStatus();
+      return false;
+    }
+    state.cloudTree = {};
+    tree.paths.forEach(function (item) { state.cloudTree[item.path] = item.sha; state.cloudShas[item.path] = item.sha; });
+    var local = loadLog();
+    var byId = {};
+    local.forEach(function (s) { byId[s.id] = s; });
+    var changed = false;
+    var settingsFile = settingsRemotePath();
+    var sessionsPrefix = "profiles/" + profileSlug() + "/sessions/";
+    for (var i = 0; i < tree.paths.length; i++) {
+      var item = tree.paths[i];
+      if (item.path === settingsFile) continue;
+      if (item.path.indexOf(sessionsPrefix) !== 0 || item.path.slice(-5) !== ".json") continue;
+      var already = null;
+      for (var j = 0; j < local.length; j++) {
+        if (local[j].remotePath === item.path) already = local[j];
+      }
+      if (already) continue;
+      var file = await getRemoteFile(item.path);
+      if (file.rateLimited || file.offline) {
+        state.cloudError = file.error;
+        scheduleCloudRetry();
+        if (changed) saveLog(local);
+        saveCloudQueue();
+        return false;
+      }
+      if (!file.ok || !file.json) continue;
+      var docs = sessionsInDocument(file.json);
+      docs.forEach(function (doc) {
+        doc.remotePath = item.path;
+        if (doc.id && state.cloudDeleted && state.cloudDeleted[doc.id]) {
+          enqueueCloud({ op: "delete", id: doc.id, path: item.path });
+          return;
+        }
+        if (byId[doc.id]) {
+          if (!byId[doc.id].remotePath) {
+            byId[doc.id].remotePath = item.path;
+            changed = true;
+          }
+        } else {
+          var clean = sanitizeSession(doc);
+          local.push(clean);
+          byId[clean.id] = clean;
+          changed = true;
+        }
+      });
+    }
+    if (changed) saveLog(local);
+    var settings = await getRemoteFile(settingsRemotePath());
+    if (settings && settings.json) {
+      var remoteAt = Number(settings.json.updatedAt) || 0;
+      if (remoteAt > (Number(state.settingsUpdatedAt) || 0)) {
+        applySharedSettings(settings.json);
+        state.settingsUpdatedAt = remoteAt;
+        savePrefs();
+      }
+    }
+    saveCloudQueue();
+    state.cloudSyncedOnce = true;
+    return true;
+  }
+
+  async function pushMissingSessions() {
+    var local = loadLog();
+    for (var i = 0; i < local.length; i++) {
+      var path = local[i].remotePath || sessionRemotePath(local[i]);
+      if (state.cloudTree && state.cloudTree[path]) {
+        if (!local[i].remotePath) {
+          local[i].remotePath = path;
+          saveLog(local);
+        }
+        continue;
+      }
+      queueSessionPush(local[i]);
+    }
+  }
+
+  async function maybePushSettings() {
+    if (!state.settingsUpdatedAt) return;
+    var remoteAt = 0;
+    if (state.cloudShas[settingsRemotePath()]) {
+      var file = await getRemoteFile(settingsRemotePath());
+      if (file && file.json) remoteAt = Number(file.json.updatedAt) || 0;
+      if (file && (file.rateLimited || file.offline)) return;
+    }
+    if (state.settingsUpdatedAt > remoteAt) {
+      enqueueCloud({ op: "settings", path: settingsRemotePath() });
+    }
+  }
+
+  async function syncNow() {
+    if (!cloudToken() || !cloudTarget()) {
+      updateCloudStatus();
+      return;
+    }
+    if (state.cloudSyncing) return;
+    state.cloudSyncing = true;
+    var el = document.getElementById("gh-status");
+    if (el) el.textContent = "Syncing…";
+    try {
+      var pulled = await pullCloud();
+      if (pulled) {
+        await pushMissingSessions();
+        await maybePushSettings();
+      }
+      await flushCloudQueue();
+    } finally {
+      state.cloudSyncing = false;
+      updateCloudStatus();
+    }
+  }
+
+  async function testCloudConnection() {
+    readCloudForm();
+    var target = cloudTarget();
+    if (!target) {
+      var namedRepo = String((state.cloud && state.cloud.repo) || "").trim().toLowerCase();
+      state.cloudError = namedRepo === "rowing-overlay"
+        ? "Use a private repo such as rowing-log. The overlay repo is public."
+        : (!String((state.cloud && state.cloud.owner) || "").trim() || !namedRepo)
+          ? "Enter the owner and repo of a private workout log."
+          : "Use a private repo such as rowing-log. The overlay repo is public.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    if (!cloudToken()) {
+      state.cloudError = "Paste a token first.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    var res = await gh("GET", repoPath(""));
+    if (res.status === 401) {
+      state.cloudError = "Token was rejected.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    if (res.status === 404) {
+      state.cloudError = "Repo not found, or the token cannot see it.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    if (!res.ok) {
+      state.cloudError = scrubSecret(res.error) || "Could not reach GitHub.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    if (res.json && String(res.json.name || "").toLowerCase() === "rowing-overlay") {
+      state.cloudError = "Refusing the public overlay repo.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    if (res.json && res.json.private === false) {
+      state.cloudError = "That repo is public. Create a private rowing-log repo.";
+      updateCloudStatus();
+      showYtNote(state.cloudError);
+      return;
+    }
+    state.cloudError = "";
+    state.cloudSyncedOnce = true;
+    updateCloudStatus();
+    showYtNote("Connected to " + target.owner + "/" + target.repo + ".");
+  }
+
+  function initCloudUi() {
+    loadCloudConfig();
+    var testBtn = document.getElementById("gh-test");
+    var syncBtn = document.getElementById("gh-sync");
+    if (testBtn) testBtn.addEventListener("click", function () { testCloudConnection(); });
+    if (syncBtn) syncBtn.addEventListener("click", function () {
+      readCloudForm();
+      syncNow();
+    });
+    ["gh-owner", "gh-repo", "gh-branch", "gh-token"].forEach(function (id) {
+      var input = document.getElementById(id);
+      if (!input) return;
+      input.addEventListener("change", function () { readCloudForm(); updateCloudStatus(); });
+    });
+    window.addEventListener("online", function () { flushCloudQueue(); });
+  }
+
+
   function initLogUi() {
-    var endBtn = document.getElementById("btn-end-workout");
+    initProfileUi();
+    initCloudUi();
     var logBtn = document.getElementById("btn-log");
     var logView = document.getElementById("log-view");
-    if (endBtn) endBtn.addEventListener("click", function () {
-      if (!state.workout || state.saveDialogOpen) return;
-      openSaveDialog(state.workout, "end");
-    });
     if (logBtn && logView) logBtn.addEventListener("click", function () {
       logView.hidden = false;
       var box = document.getElementById("log-show-demo");
       if (box) box.checked = !!state.showDemoSessions;
       renderLog();
+      syncNow();
     });
     var closeBtn = document.getElementById("log-close");
     if (closeBtn && logView) closeBtn.addEventListener("click", function () { logView.hidden = true; });
@@ -3999,6 +5199,7 @@ button:disabled { opacity: 0.45; cursor: default; }
           try {
             var added = importJsonText(String(reader.result || ""));
             showYtNote(added ? ("Imported " + added + " workout" + (added === 1 ? "" : "s") + ".") : "Nothing new to import.");
+            flushCloudQueue();
             considerPeakPrompt();
             renderLog();
           } catch (e) {
@@ -4035,8 +5236,11 @@ button:disabled { opacity: 0.45; cursor: default; }
         openSaveDialogFromSnapshot(session, "edit", session.id);
       } else if (act === "delete") {
         if (!window.confirm("Delete this workout? This cannot be undone.")) return;
+        var removed = findSession(id);
         var list = loadLog().filter(function (s) { return s.id !== id; });
         saveLog(list);
+        if (removed) queueSessionDelete(removed);
+        flushCloudQueue();
         renderLog();
       }
     });
@@ -4075,7 +5279,7 @@ button:disabled { opacity: 0.45; cursor: default; }
       if (state.hrMax <= state.hrRest) state.hrMax = clampHrMax(state.hrRest + 20);
       if (restEl) restEl.value = String(state.hrRest);
       if (maxEl) maxEl.value = String(state.hrMax);
-      savePrefs();
+      markSettingsChanged();
       refreshZoneRanges();
       considerPeakPrompt();
       var logEl = document.getElementById("log-view");
@@ -4103,6 +5307,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   renderStats();
   updateReconnectButton();
   reconnectLastDevices(false);
+  loadCloudConfig();
+  syncNow();
 
   // Expose parse helper for debugging in the console.
   window.RowingOverlay = {
@@ -4146,6 +5352,15 @@ button:disabled { opacity: 0.45; cursor: default; }
     sessionSummaryText: sessionSummaryText,
     loadLog: loadLog,
     saveLog: saveLog,
+    sessionRemotePath: sessionRemotePath,
+    activeProfileName: activeProfileName,
+    profileSlug: profileSlug,
+    cloudTarget: cloudTarget,
+    cloudStatusLabel: cloudStatusLabel,
+    syncNow: syncNow,
+    flushCloudQueue: flushCloudQueue,
+    importJsonText: importJsonText,
+    testCloudConnection: testCloudConnection,
   };
 })();
 
