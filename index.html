@@ -1290,6 +1290,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   const HR_SERVICE = 0x180d;
   const HR_MEASUREMENT = 0x2a37;
   const STORAGE = "rowing-overlay-v1";
+  const DEFAULT_YT_URL = "https://www.youtube.com/playlist?list=PLR82Bzhus92U";
 
   const els = {
     stage: document.getElementById("stage"),
@@ -2226,22 +2227,39 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     refreshStatus();
   }
 
+  // On-screen totals are this session only. Machine distance and rower
+  // calories are deltas from the reading at session start. HR kcal is a
+  // counter that is zeroed at each new session.
+  function liveSessionReadout() {
+    var w = state.workout;
+    if (!w) return null;
+    return {
+      distance: w.distanceM || 0,
+      timeSec: (w.movingMs || 0) / 1000,
+      cal: w.rowerKcal || 0,
+      hrKcal: w.hrKcal || 0,
+    };
+  }
+
   function renderStats() {
     var now = Date.now();
-    if (state.workout && state.workoutPaused) state.hrKcalLastAt = now;
-    else accumulateHrCalories(now);
+    // Heart-rate calories count only during the running session. The total
+    // is cleared in beginWorkout, so a stop and a new start cannot keep
+    // the previous session on screen.
+    if (state.workout && !state.workoutPaused) accumulateHrCalories(now);
+    else state.hrKcalLastAt = now;
     observeWorkout(now);
     const s = currentStats();
+    var live = liveSessionReadout();
     statEls.pace.textContent = formatPace(s.pace);
     statEls.spm.textContent = formatSpm(s.spm);
     statEls.watts.textContent = formatWatts(s.watts);
-    statEls.distance.textContent = formatDistance(s.distance);
-    if (state.workout) statEls.time.textContent = formatTime(Math.round(state.workout.movingMs / 1000));
-    else statEls.time.textContent = formatTime(s.time);
-    statEls.cal.textContent = formatCal(s.cal);
+    statEls.distance.textContent = live ? formatDistance(live.distance) : "–––";
+    statEls.time.textContent = live ? formatTime(Math.round(live.timeSec)) : "–:––";
+    statEls.cal.textContent = live ? formatCal(live.cal) : "––";
     statEls.calSource.textContent = state.demo ? "rower · demo" : "rower";
     var hasHr = s.hr != null && isFinite(s.hr) && s.hr > 0;
-    statEls.hrcal.textContent = hasHr ? formatCal(state.hrKcal) : "––";
+    statEls.hrcal.textContent = hasHr ? formatCal(live ? live.hrKcal : 0) : "––";
     if (!hasHr) {
       statEls.hrcalSource.textContent = "needs heart rate";
     } else {
@@ -2254,25 +2272,29 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   function buildWorkoutSummary() {
     var s = currentStats();
+    var live = liveSessionReadout();
     var profile = currentProfile();
     var lb = resistanceLbWhole(state.knobLevel);
+    var levels = state.workout && state.workout.levelsUsed && state.workout.levelsUsed.length
+      ? state.workout.levelsUsed
+      : state.levelTrail;
     var lines = [
       "Rowing Overlay",
       "Rower: " + activeProfileName(),
       "Knob level: " + state.knobLevel + " of 16",
       "Estimated resistance: " + lb + " lb (estimate, not a Merach spec)",
     ];
-    if (state.levelTrail.length > 1) {
-      lines.push("Levels this session: " + state.levelTrail.join(" → "));
+    if (levels.length > 1) {
+      lines.push("Levels this session: " + levels.join(" → "));
     }
     lines.push(
-      "Time: " + formatTime(s.time),
-      "Distance: " + formatDistance(s.distance),
+      "Time: " + formatTime(live ? Math.round(live.timeSec) : null),
+      "Distance: " + formatDistance(live ? live.distance : null),
       "Pace: " + formatPace(s.pace) + " /500m",
       "SPM: " + formatSpm(s.spm),
       "Watts: " + formatWatts(s.watts),
-      "Rower kcal: " + formatCal(s.cal),
-      "HR kcal (Keytel 2005 estimate): " + (s.hr != null ? (Math.round(state.hrKcal * 10) / 10).toFixed(1) : "––"),
+      "Rower kcal: " + formatCal(live ? live.cal : null),
+      "HR kcal (Keytel 2005 estimate): " + (s.hr != null ? (Math.round((live ? live.hrKcal : 0) * 10) / 10).toFixed(1) : "––"),
       "Heart rate: " + formatHr(s.hr) + (s.hrSource ? " (" + s.hrSource + ")" : ""),
       "Profile: " + profile.sex + ", age " + profile.age + ", " + profile.weightLb + " lb"
     );
@@ -3477,12 +3499,12 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   else setLayout("bottom");
   if (prefs.fontScale) setFontScale(prefs.fontScale);
   else setFontScale(1);
-  if (prefs.ytUrl) els.ytUrl.value = prefs.ytUrl;
-
   const params = new URLSearchParams(location.search);
-  if (params.get("url")) {
-    els.ytUrl.value = params.get("url");
-  }
+  var savedYt = prefs.ytUrl && String(prefs.ytUrl).trim();
+  var ytStart = params.get("url") || savedYt || DEFAULT_YT_URL;
+  els.ytUrl.value = ytStart;
+  var ytParsed = parseYouTubeInput(ytStart);
+  if (!ytParsed.error) loadYouTube(ytParsed);
   if (params.get("layout")) setLayout(params.get("layout"));
   if (params.get("demo") === "1" || params.get("demo") === "true") startDemo();
 
@@ -3717,8 +3739,19 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     };
   }
 
+  // Prefer the previous machine reading so the tick that starts a session
+  // still counts. If this page has not seen the rower yet, the current
+  // cumulative reading is the zero point. null means "lock on first packet"
+  // rather than treating that packet's lifetime total as session progress.
+  function baselineAtStart(prev, sampleValue) {
+    if (prev != null) return prev;
+    if (sampleValue != null) return sampleValue;
+    return null;
+  }
+
   function beginWorkout(sample, now) {
     var profile = currentProfile();
+    resetHrCalories();
     state.workout = {
       id: newSessionId(),
       demo: !!sample.demo,
@@ -3726,10 +3759,10 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       lastTickAt: null,
       lastDraftAt: 0,
       movingMs: 0,
-      baseDistance: state.prevMachineDistance != null ? state.prevMachineDistance : 0,
-      baseStrokes: state.prevMachineStrokes != null ? state.prevMachineStrokes : 0,
-      baseRowerKcal: state.prevMachineKcal != null ? state.prevMachineKcal : 0,
-      baseHrKcal: sample.hrKcal || 0,
+      baseDistance: baselineAtStart(state.prevMachineDistance, sample.distance),
+      baseStrokes: baselineAtStart(state.prevMachineStrokes, sample.strokes),
+      baseRowerKcal: baselineAtStart(state.prevMachineKcal, sample.rowerKcal),
+      baseHrKcal: 0,
       distanceM: 0,
       strokes: 0,
       strokeFrac: 0,
@@ -3759,9 +3792,15 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   function holdWorkoutBaselines(w, sample, now) {
     w.lastTickAt = now;
-    if (sample.distance != null) w.baseDistance = sample.distance - w.distanceM;
-    if (sample.strokes != null) w.baseStrokes = sample.strokes - w.strokes;
-    if (sample.rowerKcal != null) w.baseRowerKcal = sample.rowerKcal - w.rowerKcal;
+    if (sample.distance != null) {
+      w.baseDistance = w.baseDistance == null ? sample.distance : sample.distance - w.distanceM;
+    }
+    if (sample.strokes != null) {
+      w.baseStrokes = w.baseStrokes == null ? sample.strokes : sample.strokes - w.strokes;
+    }
+    if (sample.rowerKcal != null) {
+      w.baseRowerKcal = w.baseRowerKcal == null ? sample.rowerKcal : sample.rowerKcal - w.rowerKcal;
+    }
     w.baseHrKcal = (sample.hrKcal || 0) - (w.hrKcal || 0);
   }
 
@@ -3778,14 +3817,17 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       if (dt > 5000) dt = 5000;
     }
     w.lastTickAt = now;
-    if (sample.distance != null && sample.distance + 1 < w.baseDistance) w.baseDistance = sample.distance;
-    if (sample.strokes != null && sample.strokes + 1 < w.baseStrokes) w.baseStrokes = sample.strokes;
-    if (sample.rowerKcal != null && sample.rowerKcal + 1 < w.baseRowerKcal) w.baseRowerKcal = sample.rowerKcal;
-    var nextDist = sample.distance != null ? Math.max(0, sample.distance - w.baseDistance) : w.distanceM;
+    if (w.baseDistance == null && sample.distance != null) w.baseDistance = sample.distance;
+    if (w.baseStrokes == null && sample.strokes != null) w.baseStrokes = sample.strokes;
+    if (w.baseRowerKcal == null && sample.rowerKcal != null) w.baseRowerKcal = sample.rowerKcal;
+    if (sample.distance != null && w.baseDistance != null && sample.distance + 1 < w.baseDistance) w.baseDistance = sample.distance;
+    if (sample.strokes != null && w.baseStrokes != null && sample.strokes + 1 < w.baseStrokes) w.baseStrokes = sample.strokes;
+    if (sample.rowerKcal != null && w.baseRowerKcal != null && sample.rowerKcal + 1 < w.baseRowerKcal) w.baseRowerKcal = sample.rowerKcal;
+    var nextDist = sample.distance != null && w.baseDistance != null ? Math.max(0, sample.distance - w.baseDistance) : w.distanceM;
     var distIncreased = nextDist > w.distanceM + 0.05;
-    if (sample.distance != null) w.distanceM = Math.max(w.distanceM, nextDist);
-    if (sample.strokes != null) w.strokes = Math.max(w.strokes, Math.max(0, sample.strokes - w.baseStrokes));
-    if (sample.rowerKcal != null) w.rowerKcal = Math.max(w.rowerKcal, Math.max(0, sample.rowerKcal - w.baseRowerKcal));
+    if (sample.distance != null && w.baseDistance != null) w.distanceM = Math.max(w.distanceM, nextDist);
+    if (sample.strokes != null && w.baseStrokes != null) w.strokes = Math.max(w.strokes, Math.max(0, sample.strokes - w.baseStrokes));
+    if (sample.rowerKcal != null && w.baseRowerKcal != null) w.rowerKcal = Math.max(w.rowerKcal, Math.max(0, sample.rowerKcal - w.baseRowerKcal));
     w.hrKcal = Math.max(0, (sample.hrKcal || 0) - w.baseHrKcal);
     var moving = (sample.spm != null && sample.spm > 0) || distIncreased;
     if (dt > 0 && moving) {
@@ -3865,18 +3907,24 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   function observeWorkout(now) {
     var sample = readWorkoutSample(now);
-    var distUp = sample.distance != null && (state.prevMachineDistance == null
-      ? sample.distance > 0
-      : sample.distance > state.prevMachineDistance + 0.05);
-    var strokeUp = sample.strokes != null && (state.prevMachineStrokes == null
-      ? sample.strokes > 0
-      : sample.strokes > state.prevMachineStrokes);
+    // A first packet can already carry the rower's lifetime distance and
+    // stroke count. That is not a stroke. Only an increase after a reading
+    // we have seen, or a live stroke rate, starts a session.
+    var distUp = sample.distance != null && state.prevMachineDistance != null
+      && sample.distance > state.prevMachineDistance + 0.05;
+    var strokeUp = sample.strokes != null && state.prevMachineStrokes != null
+      && sample.strokes > state.prevMachineStrokes;
     var rowerLive = !!(state.rower.device && state.rower.device.gatt && state.rower.device.gatt.connected);
     var movingSignal = distUp || strokeUp || (sample.spm > 0);
     var starting = movingSignal && (rowerLive || !!sample.demo);
     if (!state.saveDialogOpen) {
       if (state.workout && !!state.workout.demo !== !!sample.demo) parkWorkout();
-      if (!state.workout && starting) beginWorkout(sample, now);
+      if (!state.workout && starting) {
+        beginWorkout(sample, now);
+        // beginWorkout just zeroed the HR counter. This sample was read
+        // before that, so do not treat its old total as session calories.
+        sample.hrKcal = 0;
+      }
       if (state.workout && state.workoutPaused) {
         var stroking = (sample.spm != null && sample.spm > 0) || distUp || strokeUp;
         if (!stroking) state.pauseSawRest = true;
@@ -3908,6 +3956,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     state.workout = null;
     state.workoutPaused = false;
     state.pauseSawRest = false;
+    resetHrCalories();
     updateEndButton();
     refreshRecoverBanner();
   }
@@ -4195,6 +4244,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     if (reason !== "edit" && reason !== "recover" && state.workout && state.workout.id === liveId) {
       writeDraftSnapshot(state.pendingSession);
       state.workout = null;
+      resetHrCalories();
     }
     state.workoutPaused = false;
     state.pauseSawRest = false;
@@ -4218,6 +4268,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     document.getElementById("save-dialog").hidden = false;
     updateEndButton();
     refreshRecoverBanner();
+    if (reason !== "edit" && reason !== "recover") renderStats();
   }
 
   function closeSaveDialog() {
