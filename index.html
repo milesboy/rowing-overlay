@@ -1280,6 +1280,234 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 });
 
   </script>
+  <script id="workout-counter">
+/*
+ * Session totals for a rower that reports running counters (distance,
+ * stroke count, expended energy). The session total is the sum of
+ * increases since the baseline taken at Start.
+ *
+ * A reset, wrap, or reconnect can make the next reading jump backward.
+ * The reading already accumulated has to be banked first. Keeping only
+ * max(old total, counter - baseline) freezes the session at whichever
+ * piece was larger, which is how a 3000 m counter reset saved 3000 m
+ * instead of about 4800 m.
+ *
+ * One odd reading is not a reset: it has to be confirmed by the next
+ * sample. A single spike, forward or back, is ignored so a glitch cannot
+ * double-count or inflate the total. A forward jump that stays put and is
+ * faster than a rower can move is dropped, then counting continues from
+ * the new reading.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.WorkoutCounter = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var MAX_GAP_MS = 6 * 60 * 60 * 1000;
+
+  // maxPerSec is above a flat-out sprint. minStep is the most one notification
+  // may add when the clock gap is tiny, so a coarse update still counts and a
+  // corrupted field (tens of thousands of meters) does not. resetDrop is the
+  // smallest backward move treated as a new counter rather than jitter.
+  var LIMITS = {
+    distance: { maxPerSec: 15, minStep: 40, noise: 1, resetDrop: 15, recoverSlack: 25, undoGain: 40, maxGapMs: MAX_GAP_MS },
+    strokes: { maxPerSec: 3, minStep: 8, noise: 1, resetDrop: 8, recoverSlack: 3, undoGain: 12, maxGapMs: MAX_GAP_MS },
+    kcal: { maxPerSec: 1, minStep: 8, noise: 1, resetDrop: 5, recoverSlack: 3, undoGain: 8, maxGapMs: MAX_GAP_MS },
+  };
+
+  function baselineAtStart(prev, sampleValue) {
+    if (prev != null) return prev;
+    if (sampleValue != null) return sampleValue;
+    return null;
+  }
+
+  function newTrack(base) {
+    var known = base != null && isFinite(base) ? base : null;
+    return {
+      total: 0,
+      base: known,
+      last: known,
+      lastAt: null,
+      pending: null,
+      checkpoint: null,
+    };
+  }
+
+  function finiteSample(sample) {
+    return typeof sample === "number" && isFinite(sample) && sample >= 0;
+  }
+
+  function clampGap(limits, dtMs) {
+    var dt = dtMs == null || !isFinite(dtMs) || dtMs < 0 ? 0 : dtMs;
+    if (dt > limits.maxGapMs) return limits.maxGapMs;
+    return dt;
+  }
+
+  function stepLimit(limits, dtMs) {
+    var dt = clampGap(limits, dtMs);
+    return Math.max(limits.minStep, limits.maxPerSec * (dt / 1000));
+  }
+
+  function continuationBand(limits, dtMs) {
+    var dt = clampGap(limits, dtMs);
+    return Math.max(limits.maxPerSec, limits.maxPerSec * (dt / 1000));
+  }
+
+  // Back on the counter we already trusted, not still down on a new one.
+  // The upper-half test stops a short counter (20 m, then 0) from looking
+  // "near" its old value just because recoverSlack is wider than the total.
+  function backNearOld(sample, track, pending, limits) {
+    if (sample + limits.noise >= track.last) return true;
+    var gap = track.last - pending.value;
+    if (!(sample > pending.value + gap * 0.5)) return false;
+    return sample >= track.last - limits.recoverSlack;
+  }
+
+  function fold(track, sample, now, limits) {
+    if (!finiteSample(sample)) return;
+    if (track.base == null) {
+      track.base = sample;
+      track.last = sample;
+      track.lastAt = now;
+      track.pending = null;
+      return;
+    }
+    if (track.last == null) track.last = track.base;
+
+    if (track.pending && track.pending.kind === "forward") {
+      var pendF = track.pending;
+      var sinceF = pendF.at == null || now == null ? 0 : now - pendF.at;
+      var bandF = continuationBand(limits, sinceF);
+      if (sample + limits.noise >= pendF.value && sample - pendF.value <= bandF) {
+        track.base = sample - track.total;
+        track.last = sample;
+        track.lastAt = now;
+        track.pending = null;
+        track.checkpoint = null;
+        return;
+      }
+      track.pending = null;
+    }
+
+    if (track.pending && track.pending.kind === "backward") {
+      var pendB = track.pending;
+      if (backNearOld(sample, track, pendB, limits)) {
+        track.pending = null;
+      } else {
+        var sinceB = pendB.at == null || now == null ? 0 : now - pendB.at;
+        var bandB = continuationBand(limits, sinceB);
+        if (sample + limits.noise >= pendB.value && sample - pendB.value <= bandB) {
+          track.checkpoint = {
+            total: track.total,
+            base: track.base,
+            last: track.last,
+            lastAt: track.lastAt,
+          };
+          var gained = Math.max(0, sample - pendB.value);
+          track.base = pendB.value - track.total;
+          track.total += gained;
+          track.last = sample;
+          track.lastAt = now;
+          track.pending = null;
+          return;
+        }
+        if (sample < pendB.value - limits.noise) {
+          track.pending = { kind: "backward", value: sample, at: now };
+        }
+        return;
+      }
+    }
+
+    if (track.checkpoint) {
+      var gainedSince = track.total - track.checkpoint.total;
+      var jump = sample - track.last;
+      var fromOld = sample - track.checkpoint.last;
+      var sinceOld = track.checkpoint.lastAt == null || now == null ? 0 : now - track.checkpoint.lastAt;
+      var oldStep = stepLimit(limits, sinceOld);
+      var sinceNow = track.lastAt == null || now == null ? 0 : now - track.lastAt;
+      var stepNow = stepLimit(limits, sinceNow);
+      if (gainedSince > limits.undoGain) {
+        track.checkpoint = null;
+      } else if (jump > stepNow && fromOld >= -limits.noise && fromOld <= oldStep) {
+        track.total = track.checkpoint.total;
+        track.base = track.checkpoint.base;
+        track.last = track.checkpoint.last;
+        track.lastAt = track.checkpoint.lastAt;
+        track.checkpoint = null;
+        track.pending = null;
+      }
+    }
+
+    var dt = track.lastAt == null || now == null ? 0 : now - track.lastAt;
+    var step = stepLimit(limits, dt);
+    var delta = sample - track.last;
+
+    if (delta < -limits.noise && track.last - sample >= limits.resetDrop) {
+      track.pending = { kind: "backward", value: sample, at: now };
+      return;
+    }
+    if (delta < -limits.noise) {
+      if (now != null) track.lastAt = now;
+      return;
+    }
+    if (delta > step) {
+      track.pending = { kind: "forward", value: sample, at: now };
+      return;
+    }
+    if (delta > 0) {
+      track.total += delta;
+      track.last = sample;
+    }
+    track.lastAt = now;
+  }
+
+  function foldPaused(track, sample, now, limits) {
+    var before = track.total;
+    fold(track, sample, now, limits);
+    if (track.total > before) {
+      track.base += track.total - before;
+      track.total = before;
+    }
+  }
+
+  function ensure(w) {
+    if (w.counters) return;
+    w.counters = {
+      distance: newTrack(w.baseDistance),
+      strokes: newTrack(w.baseStrokes),
+      kcal: newTrack(w.baseRowerKcal),
+    };
+  }
+
+  function accumulate(w, sample, paused) {
+    ensure(w);
+    var before = w.counters.distance.total;
+    var apply = paused ? foldPaused : fold;
+    var now = sample.now;
+    apply(w.counters.distance, sample.distance, now, LIMITS.distance);
+    apply(w.counters.strokes, sample.strokes, now, LIMITS.strokes);
+    apply(w.counters.kcal, sample.rowerKcal, now, LIMITS.kcal);
+    w.distanceM = w.counters.distance.total;
+    w.strokes = w.counters.strokes.total;
+    w.rowerKcal = w.counters.kcal.total;
+    w.baseDistance = w.counters.distance.base;
+    w.baseStrokes = w.counters.strokes.base;
+    w.baseRowerKcal = w.counters.kcal.base;
+    return !paused && w.distanceM > before + 0.05;
+  }
+
+  return {
+    LIMITS: LIMITS,
+    baselineAtStart: baselineAtStart,
+    newTrack: newTrack,
+    fold: fold,
+    foldPaused: foldPaused,
+    accumulate: accumulate,
+  };
+});
+  </script>
   <script>
 
 (function () {
@@ -2227,9 +2455,10 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     refreshStatus();
   }
 
-  // On-screen totals are this session only. Machine distance and rower
-  // calories are deltas from the reading at session start. HR kcal is a
-  // counter that is zeroed at each new session.
+  // On-screen totals are this session only. Machine distance, strokes, and
+  // rower calories are deltas from the reading at session start, and a
+  // counter reset keeps what was already rowed. HR kcal is zeroed at each
+  // new session.
   function liveSessionReadout() {
     var w = state.workout;
     if (!w) return null;
@@ -2691,6 +2920,9 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
         applyRowerPacket(event.target.value);
       });
     }
+    // Reconnect during a workout keeps the session counters and the last
+    // packet. Later readings are folded in: a counter that continued adds
+    // the gap, and a counter that came back at zero banks what was rowed.
     if (!(opts.reconnect && state.workout)) {
       state.rower.data = {};
       state.prevMachineDistance = null;
@@ -3743,12 +3975,6 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   // still counts. If this page has not seen the rower yet, the current
   // cumulative reading is the zero point. null means "lock on first packet"
   // rather than treating that packet's lifetime total as session progress.
-  function baselineAtStart(prev, sampleValue) {
-    if (prev != null) return prev;
-    if (sampleValue != null) return sampleValue;
-    return null;
-  }
-
   function beginWorkout(sample, now) {
     var profile = currentProfile();
     resetHrCalories();
@@ -3759,9 +3985,9 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       lastTickAt: null,
       lastDraftAt: 0,
       movingMs: 0,
-      baseDistance: baselineAtStart(state.prevMachineDistance, sample.distance),
-      baseStrokes: baselineAtStart(state.prevMachineStrokes, sample.strokes),
-      baseRowerKcal: baselineAtStart(state.prevMachineKcal, sample.rowerKcal),
+      baseDistance: WorkoutCounter.baselineAtStart(state.prevMachineDistance, sample.distance),
+      baseStrokes: WorkoutCounter.baselineAtStart(state.prevMachineStrokes, sample.strokes),
+      baseRowerKcal: WorkoutCounter.baselineAtStart(state.prevMachineKcal, sample.rowerKcal),
       baseHrKcal: 0,
       distanceM: 0,
       strokes: 0,
@@ -3792,15 +4018,10 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   function holdWorkoutBaselines(w, sample, now) {
     w.lastTickAt = now;
-    if (sample.distance != null) {
-      w.baseDistance = w.baseDistance == null ? sample.distance : sample.distance - w.distanceM;
-    }
-    if (sample.strokes != null) {
-      w.baseStrokes = w.baseStrokes == null ? sample.strokes : sample.strokes - w.strokes;
-    }
-    if (sample.rowerKcal != null) {
-      w.baseRowerKcal = w.baseRowerKcal == null ? sample.rowerKcal : sample.rowerKcal - w.rowerKcal;
-    }
+    // Machine counters keep moving while the session is paused. Slide the
+    // baseline with them, including across a reset, so those meters stay
+    // out of the session and the resume does not count them again.
+    WorkoutCounter.accumulate(w, sample, true);
     w.baseHrKcal = (sample.hrKcal || 0) - (w.hrKcal || 0);
   }
 
@@ -3817,17 +4038,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       if (dt > 5000) dt = 5000;
     }
     w.lastTickAt = now;
-    if (w.baseDistance == null && sample.distance != null) w.baseDistance = sample.distance;
-    if (w.baseStrokes == null && sample.strokes != null) w.baseStrokes = sample.strokes;
-    if (w.baseRowerKcal == null && sample.rowerKcal != null) w.baseRowerKcal = sample.rowerKcal;
-    if (sample.distance != null && w.baseDistance != null && sample.distance + 1 < w.baseDistance) w.baseDistance = sample.distance;
-    if (sample.strokes != null && w.baseStrokes != null && sample.strokes + 1 < w.baseStrokes) w.baseStrokes = sample.strokes;
-    if (sample.rowerKcal != null && w.baseRowerKcal != null && sample.rowerKcal + 1 < w.baseRowerKcal) w.baseRowerKcal = sample.rowerKcal;
-    var nextDist = sample.distance != null && w.baseDistance != null ? Math.max(0, sample.distance - w.baseDistance) : w.distanceM;
-    var distIncreased = nextDist > w.distanceM + 0.05;
-    if (sample.distance != null && w.baseDistance != null) w.distanceM = Math.max(w.distanceM, nextDist);
-    if (sample.strokes != null && w.baseStrokes != null) w.strokes = Math.max(w.strokes, Math.max(0, sample.strokes - w.baseStrokes));
-    if (sample.rowerKcal != null && w.baseRowerKcal != null) w.rowerKcal = Math.max(w.rowerKcal, Math.max(0, sample.rowerKcal - w.baseRowerKcal));
+    var distIncreased = WorkoutCounter.accumulate(w, sample, false);
     w.hrKcal = Math.max(0, (sample.hrKcal || 0) - w.baseHrKcal);
     var moving = (sample.spm != null && sample.spm > 0) || distIncreased;
     if (dt > 0 && moving) {
@@ -5395,6 +5606,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     considerPeakPrompt: considerPeakPrompt,
     workoutSnapshot: workoutSnapshot,
     applyWorkoutSample: applyWorkoutSample,
+    accumulateWorkoutCounters: WorkoutCounter.accumulate,
     beginWorkout: beginWorkout,
     weeklyTotals: weeklyTotals,
     personalBests: personalBests,
