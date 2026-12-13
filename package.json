@@ -1,0 +1,7 @@
+{
+  "name": "rowing-overlay",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/workout-counter.test.js"
+  }
+}
