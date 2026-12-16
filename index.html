@@ -1287,16 +1287,19 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
  * increases since the baseline taken at Start.
  *
  * A reset, wrap, or reconnect can make the next reading jump backward.
- * The reading already accumulated has to be banked first. Keeping only
- * max(old total, counter - baseline) freezes the session at whichever
- * piece was larger, which is how a 3000 m counter reset saved 3000 m
- * instead of about 4800 m.
+ * The distance already accumulated is banked once the next sample stays
+ * down on the new counter. One odd sample is ignored, so a glitch does
+ * not double-count. A forward jump that stays put and is faster than a
+ * rower can move is not added.
  *
- * One odd reading is not a reset: it has to be confirmed by the next
- * sample. A single spike, forward or back, is ignored so a glitch cannot
- * double-count or inflate the total. A forward jump that stays put and is
- * faster than a rower can move is dropped, then counting continues from
- * the new reading.
+ * The Q1S console distance is in miles (the manual's range is 0.0–9999
+ * miles). In that mode the FTMS total-distance integer is thousandths of
+ * a mile: 3.090 mi arrives as 3090, and 3.000 mi arrives as 3000. The
+ * spec says that field is meters, and on a meters/km setting it is
+ * (Dec 12 saved 4880). Watts are compared with the Concept2 curve, which
+ * matched that meters session, and the counter is scaled by 1.609344 when
+ * it grows at the miles rate. If it matches neither meters nor miles, the
+ * watts (or pace) integral is used instead.
  */
 (function (root, factory) {
   var api = factory();
@@ -1316,6 +1319,59 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     strokes: { maxPerSec: 3, minStep: 8, noise: 1, resetDrop: 8, recoverSlack: 3, undoGain: 12, maxGapMs: MAX_GAP_MS },
     kcal: { maxPerSec: 1, minStep: 8, noise: 1, resetDrop: 5, recoverSlack: 3, undoGain: 8, maxGapMs: MAX_GAP_MS },
   };
+
+  // One thousandth of a mile, in meters. The Q1S sends 3090 for 3.090 mi.
+  var MILE_TO_METERS = 1609.344 / 1000;
+  // Concept2: watts = 2.80 / (seconds per meter)^3. Speed is the cube root.
+  var C2_WATTS = 2.8;
+
+  function speedFromWatts(watts) {
+    if (typeof watts !== "number" || !isFinite(watts) || watts < 8) return null;
+    return Math.pow(watts / C2_WATTS, 1 / 3);
+  }
+
+  function speedFromPace(pace) {
+    if (typeof pace !== "number" || !isFinite(pace) || pace < 60 || pace > 600) return null;
+    return 500 / pace;
+  }
+
+  function blankDiag() {
+    return {
+      first: null,
+      last: null,
+      max: null,
+      backward: 0,
+      ignored: 0,
+      raw: 0,
+      altM: 0,
+      alt: "",
+      unit: "raw",
+      paceM: 0,
+      wattsM: 0,
+      paceMs: 0,
+      wattsMs: 0,
+      integrateAt: null,
+    };
+  }
+
+  function round1(n) {
+    return Math.round(n * 10) / 10;
+  }
+
+  function publicDistanceDiag(diag) {
+    if (!diag) return null;
+    return {
+      first: diag.first,
+      last: diag.last,
+      max: diag.max,
+      backward: diag.backward || 0,
+      ignored: diag.ignored || 0,
+      raw: round1(diag.raw || 0),
+      altM: round1(diag.altM || 0),
+      alt: diag.alt || "",
+      unit: diag.unit || "raw",
+    };
+  }
 
   function baselineAtStart(prev, sampleValue) {
     if (prev != null) return prev;
@@ -1367,6 +1423,9 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   function fold(track, sample, now, limits) {
     if (!finiteSample(sample)) return;
+    if (track.rawFirst == null) track.rawFirst = sample;
+    track.rawLast = sample;
+    if (track.rawMax == null || sample > track.rawMax) track.rawMax = sample;
     if (track.base == null) {
       track.base = sample;
       track.last = sample;
@@ -1386,6 +1445,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
         track.lastAt = now;
         track.pending = null;
         track.checkpoint = null;
+        track.ignored = (track.ignored || 0) + 1;
         return;
       }
       track.pending = null;
@@ -1415,6 +1475,9 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
         }
         if (sample < pendB.value - limits.noise) {
           track.pending = { kind: "backward", value: sample, at: now };
+          track.backward = (track.backward || 0) + 1;
+        } else {
+          track.ignored = (track.ignored || 0) + 1;
         }
         return;
       }
@@ -1446,14 +1509,17 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
     if (delta < -limits.noise && track.last - sample >= limits.resetDrop) {
       track.pending = { kind: "backward", value: sample, at: now };
+      track.backward = (track.backward || 0) + 1;
       return;
     }
     if (delta < -limits.noise) {
+      track.ignored = (track.ignored || 0) + 1;
       if (now != null) track.lastAt = now;
       return;
     }
     if (delta > step) {
       track.pending = { kind: "forward", value: sample, at: now };
+      track.ignored = (track.ignored || 0) + 1;
       return;
     }
     if (delta > 0) {
@@ -1481,15 +1547,81 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     };
   }
 
+  function integrateAlternate(diag, sample, paused) {
+    var now = sample.now;
+    if (now == null) return;
+    if (diag.integrateAt != null && !paused) {
+      var dt = now - diag.integrateAt;
+      if (dt < 0) dt = 0;
+      if (dt > 5000) dt = 5000;
+      if (dt > 0) {
+        var fromPace = speedFromPace(sample.pace);
+        var fromWatts = speedFromWatts(sample.watts);
+        if (fromPace != null) {
+          diag.paceM += fromPace * (dt / 1000);
+          diag.paceMs += dt;
+        }
+        if (fromWatts != null) {
+          diag.wattsM += fromWatts * (dt / 1000);
+          diag.wattsMs += dt;
+        }
+      }
+    }
+    diag.integrateAt = now;
+  }
+
+  // Lock once. Meters and mile-thousandths are far apart (ratio 1 vs 0.62),
+  // so a band around each does not overlap. Anything still outside both
+  // after three minutes is not a usable odometer.
+  function considerDistanceUnit(diag, rawTotal) {
+    if (diag.unit !== "raw") return;
+    var judgedByWatts = diag.wattsMs >= 15000 && diag.wattsM >= 120;
+    var judgedByPace = !judgedByWatts && diag.paceMs >= 15000 && diag.paceM >= 120;
+    var alt = judgedByWatts ? diag.wattsM : (judgedByPace ? diag.paceM : 0);
+    var covered = judgedByWatts ? diag.wattsMs : (judgedByPace ? diag.paceMs : 0);
+    if (!(alt > 0) || covered < 30000 || rawTotal < 40) {
+      if (covered >= 180000 && alt >= 400 && rawTotal / Math.max(alt, 1) < 0.45) diag.unit = "alt";
+      return;
+    }
+    var ratio = rawTotal / alt;
+    if (ratio >= 0.85 && ratio <= 1.2) diag.unit = "m";
+    else if (ratio >= 0.52 && ratio <= 0.76) diag.unit = "mi";
+    else if (covered >= 180000 && alt >= 400 && (ratio < 0.45 || ratio > 1.35)) diag.unit = "alt";
+  }
+
+  function applyDistanceUnit(w, diag, rawTotal) {
+    diag.raw = rawTotal;
+    if (diag.wattsMs >= diag.paceMs && diag.wattsMs > 0) {
+      diag.altM = diag.wattsM;
+      diag.alt = "watts";
+    } else if (diag.paceMs > 0) {
+      diag.altM = diag.paceM;
+      diag.alt = "pace";
+    }
+    if (diag.unit === "mi") w.distanceM = rawTotal * MILE_TO_METERS;
+    else if (diag.unit === "alt") w.distanceM = diag.altM;
+    else w.distanceM = rawTotal;
+  }
+
   function accumulate(w, sample, paused) {
     ensure(w);
-    var before = w.counters.distance.total;
+    if (!w.distanceDiag) w.distanceDiag = blankDiag();
+    var before = w.distanceM || 0;
     var apply = paused ? foldPaused : fold;
     var now = sample.now;
     apply(w.counters.distance, sample.distance, now, LIMITS.distance);
     apply(w.counters.strokes, sample.strokes, now, LIMITS.strokes);
     apply(w.counters.kcal, sample.rowerKcal, now, LIMITS.kcal);
-    w.distanceM = w.counters.distance.total;
+    var dist = w.counters.distance;
+    var diag = w.distanceDiag;
+    diag.first = dist.rawFirst;
+    diag.last = dist.rawLast;
+    diag.max = dist.rawMax;
+    diag.backward = dist.backward || 0;
+    diag.ignored = dist.ignored || 0;
+    integrateAlternate(diag, sample, paused);
+    considerDistanceUnit(diag, dist.total);
+    applyDistanceUnit(w, diag, dist.total);
     w.strokes = w.counters.strokes.total;
     w.rowerKcal = w.counters.kcal.total;
     w.baseDistance = w.counters.distance.base;
@@ -1500,11 +1632,13 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
 
   return {
     LIMITS: LIMITS,
+    MILE_TO_METERS: MILE_TO_METERS,
     baselineAtStart: baselineAtStart,
     newTrack: newTrack,
     fold: fold,
     foldPaused: foldPaused,
     accumulate: accumulate,
+    publicDistanceDiag: publicDistanceDiag,
   };
 });
   </script>
@@ -2456,9 +2590,9 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
   }
 
   // On-screen totals are this session only. Machine distance, strokes, and
-  // rower calories are deltas from the reading at session start, and a
-  // counter reset keeps what was already rowed. HR kcal is zeroed at each
-  // new session.
+  // rower calories are deltas from the reading at session start. A mile
+  // console's distance integer is thousandths of a mile and is converted
+  // to meters. HR kcal is zeroed at each new session.
   function liveSessionReadout() {
     var w = state.workout;
     if (!w) return null;
@@ -3961,6 +4095,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       now: now,
       demo: !!state.demo,
       distance: s.distance != null && isFinite(s.distance) ? s.distance : null,
+      pace: s.pace != null && isFinite(s.pace) && s.pace > 0 ? s.pace : null,
       strokes: d.strokeCount != null && isFinite(d.strokeCount) ? d.strokeCount : null,
       spm: s.spm != null && isFinite(s.spm) ? s.spm : null,
       watts: s.watts != null && isFinite(s.watts) ? s.watts : null,
@@ -4111,6 +4246,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       levelsUsed: (w.levelsUsed || []).slice(),
       notes: w.notes || "",
       footPain: w.footPain == null ? null : w.footPain,
+      distanceDiag: WorkoutCounter.publicDistanceDiag(w.distanceDiag),
       profile: w.profile || null,
       savedAt: w.savedAt || null,
     };
@@ -4347,6 +4483,27 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
     return lines.join("\n");
   }
 
+  function sanitizeDistanceDiag(d) {
+    if (!d || typeof d !== "object") return null;
+    function n(v) {
+      var x = Number(v);
+      return isFinite(x) ? x : null;
+    }
+    var unit = d.unit === "mi" || d.unit === "m" || d.unit === "alt" || d.unit === "raw" ? d.unit : "raw";
+    var alt = d.alt === "watts" || d.alt === "pace" ? d.alt : "";
+    return {
+      first: n(d.first),
+      last: n(d.last),
+      max: n(d.max),
+      backward: Math.max(0, Math.round(n(d.backward) || 0)),
+      ignored: Math.max(0, Math.round(n(d.ignored) || 0)),
+      raw: n(d.raw) || 0,
+      altM: n(d.altM) || 0,
+      alt: alt,
+      unit: unit,
+    };
+  }
+
   function sanitizeSession(s) {
     var levels = [];
     if (Array.isArray(s.levelsUsed)) {
@@ -4382,6 +4539,7 @@ details.cloud-sync ol { margin: 8px 0; padding-left: 1.2rem; }
       rowerName: String(s.rowerName || activeProfileName()).slice(0, 40),
       notes: String(s.notes || "").slice(0, 500),
       footPain: pain,
+      distanceDiag: sanitizeDistanceDiag(s.distanceDiag),
       profile: s.profile && typeof s.profile === "object" ? {
         sex: s.profile.sex === "female" ? "female" : "male",
         age: num(s.profile.age),
