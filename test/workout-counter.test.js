@@ -25,6 +25,9 @@ function feed(w, now, fields, paused) {
     distance: fields.distance == null ? null : fields.distance,
     strokes: fields.strokes == null ? null : fields.strokes,
     rowerKcal: fields.rowerKcal == null ? null : fields.rowerKcal,
+    watts: fields.watts == null ? null : fields.watts,
+    pace: fields.pace == null ? null : fields.pace,
+    spm: fields.spm == null ? null : fields.spm,
   }, !!paused);
 }
 
@@ -79,7 +82,7 @@ function metersFromZeroThenReset(firstEnd, secondEnd) {
   return values;
 }
 
-test("Dec 13 shape: 3000 m then a counter reset then 1830 m totals 4830", () => {
+test("a meter counter that resets at 3000 and then climbs 1830 totals 4830", () => {
   const samples = metersFromZeroThenReset(3000, 1830);
   assert.equal(legacyHighWater(0, samples), 3000);
 
@@ -332,6 +335,125 @@ test("stroke-count wrap still adds the strokes after the wrap", () => {
   feed(w, 18000, { strokes: 0 }, false);
   feed(w, 19000, { strokes: 3 }, false);
   assert.equal(w.strokes, 38);
+});
+
+function c2Speed(watts) {
+  return Math.pow(watts / 2.8, 1 / 3);
+}
+
+// Grow the raw counter at rawPerSec, with watts (and optional pace) on each tick.
+function rowRate(w, seconds, rawPerSec, extra, t0, startRaw) {
+  let acc = startRaw;
+  let t = t0;
+  for (let i = 0; i < seconds; i++) {
+    acc += rawPerSec;
+    t += 1000;
+    const fields = Object.assign({ distance: acc }, extra);
+    feed(w, t, fields, false);
+  }
+  return { t: t, raw: acc };
+}
+
+test("3000 and 3090 are thousandths of a mile, not a 3000 m cap", () => {
+  assert.ok(Math.abs(3000 * WC.MILE_TO_METERS - 4828) < 0.1);
+  assert.ok(Math.abs(3090 * WC.MILE_TO_METERS - 4972.9) < 0.1);
+  // Dec 12's 4880 was already meters. The same factor would have saved ~3032.
+  assert.ok(Math.abs(4880 * 0.621371 - 3032) < 1);
+});
+
+test("a mile odometer is converted to meters without a counter reset", () => {
+  const watts = 50.7;
+  const speed = c2Speed(watts);
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0, watts: watts, spm: 32 });
+  const run = rowRate(w, 180, speed / WC.MILE_TO_METERS, { watts: watts, spm: 32 }, 1000, 0);
+  const diag = WC.publicDistanceDiag(w.distanceDiag);
+  assert.equal(diag.unit, "mi");
+  assert.equal(diag.backward, 0);
+  assert.equal(diag.alt, "watts");
+  assert.ok(Math.abs(w.distanceM - run.raw * WC.MILE_TO_METERS) < 1);
+  assert.ok(w.distanceM > run.raw * 1.4);
+  assert.ok(Math.abs(w.distanceM - speed * 180) < 5);
+  assert.equal(diag.first, 0);
+  assert.ok(Math.abs(diag.last - run.raw) < 0.1);
+  assert.ok(diag.max >= diag.last);
+  assert.ok(diag.altM > diag.raw);
+});
+
+test("Dec 15 numbers: 3090 mile-thousandths at ~50 W is about 4973 m", () => {
+  const watts = 50.67480770249768;
+  const seconds = 180;
+  const rawPerSec = 3090 / 1849.478;
+  // Use the session's own rate so the ratio matches the saved workout,
+  // and keep watts at the saved average.
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0, watts: watts });
+  rowRate(w, seconds, rawPerSec, { watts: watts, spm: 32 }, 1000, 0);
+  assert.equal(WC.publicDistanceDiag(w.distanceDiag).unit, "mi");
+  const full = 3090 * WC.MILE_TO_METERS;
+  assert.ok(Math.abs(full - 4972.9) < 0.1);
+  assert.ok(Math.abs(w.distanceM / (rawPerSec * seconds) - WC.MILE_TO_METERS) < 0.02);
+});
+
+test("a meter odometer that matches watts is not scaled", () => {
+  const watts = 49.4;
+  const speed = c2Speed(watts);
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0, watts: watts });
+  const run = rowRate(w, 180, speed, { watts: watts, spm: 31 }, 1000, 0);
+  const diag = WC.publicDistanceDiag(w.distanceDiag);
+  assert.equal(diag.unit, "m");
+  assert.ok(Math.abs(w.distanceM - run.raw) < 1);
+  assert.ok(w.distanceM > 400);
+});
+
+test("pace alone can identify a mile odometer", () => {
+  const pace = 191;
+  const speed = 500 / pace;
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0, pace: pace });
+  rowRate(w, 180, speed / WC.MILE_TO_METERS, { pace: pace, spm: 32 }, 1000, 0);
+  const diag = WC.publicDistanceDiag(w.distanceDiag);
+  assert.equal(diag.unit, "mi");
+  assert.equal(diag.alt, "pace");
+  assert.ok(w.distanceM > 250);
+});
+
+test("a new session does not inherit a previous mile total", () => {
+  const watts = 50;
+  const speed = c2Speed(watts);
+  const rawPerSec = speed / WC.MILE_TO_METERS;
+  const w = startSession(
+    { distance: 3090, strokes: 900, kcal: 140 },
+    { now: 1000, distance: 3090, strokes: 900, rowerKcal: 140, watts: watts }
+  );
+  assert.equal(w.distanceM, 0);
+  rowRate(w, 180, rawPerSec, { watts: watts, spm: 32 }, 1000, 3090);
+  assert.equal(WC.publicDistanceDiag(w.distanceDiag).unit, "mi");
+  assert.ok(w.distanceM > 300 && w.distanceM < 800);
+  assert.ok(w.distanceM < 3090);
+});
+
+test("an implausible distance spike is counted as ignored and not added", () => {
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0 });
+  feed(w, 70000, { distance: 1000 }, false);
+  feed(w, 71000, { distance: 100000 }, false);
+  const diag = WC.publicDistanceDiag(w.distanceDiag);
+  assert.ok(diag.ignored >= 1);
+  assert.equal(w.distanceM, 1000);
+  assert.equal(diag.max, 100000);
+  assert.equal(diag.last, 100000);
+});
+
+test("a stuck counter falls back to the watts distance", () => {
+  const watts = 50;
+  const w = startSession(null, { now: 1000, distance: 0, strokes: 0, rowerKcal: 0, watts: watts });
+  let t = 1000;
+  for (let i = 0; i < 200; i++) {
+    t += 1000;
+    feed(w, t, { distance: 0, watts: watts, spm: 30 }, false);
+  }
+  const diag = WC.publicDistanceDiag(w.distanceDiag);
+  assert.equal(diag.unit, "alt");
+  assert.equal(diag.alt, "watts");
+  assert.ok(w.distanceM > 400);
+  assert.ok(Math.abs(w.distanceM - diag.altM) < 1);
 });
 
 test("FTMS total distance is a little-endian uint24, not a uint16", () => {
